@@ -46,6 +46,22 @@ class LLMResponse:
     thinking: str | None = None
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cache_prompt_tokens: int = 0
+    cache_hit_tokens: int = 0
+
+
+def _extract_usage(usage: object) -> tuple[int, int, int]:
+    """从 OpenAI 兼容 usage 对象提取 (prompt_tokens, completion_tokens, cache_hit_tokens)。
+
+    cached_tokens 来自 prompt_tokens_details，部分供应商不返回，缺省 0。
+    """
+    if usage is None:
+        return 0, 0, 0
+    prompt = getattr(usage, "prompt_tokens", 0) or 0
+    completion = getattr(usage, "completion_tokens", 0) or 0
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = getattr(details, "cached_tokens", 0) or 0
+    return prompt, completion, cached
 
 
 class LLMProvider:
@@ -143,13 +159,15 @@ class LLMProvider:
                     arguments=args,
                 ))
 
-        usage = response.usage
+        prompt, completion, cached = _extract_usage(response.usage)
         return LLMResponse(
             content=content,
             tool_calls=tool_calls,
             thinking=thinking,
-            prompt_tokens=usage.prompt_tokens if usage else 0,
-            completion_tokens=usage.completion_tokens if usage else 0,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            cache_prompt_tokens=prompt,
+            cache_hit_tokens=cached,
         )
 
     async def _chat_streaming(self, kwargs: dict[str, Any], on_delta: Callable[[_StreamDelta], Awaitable[None]]) -> LLMResponse:
@@ -164,12 +182,16 @@ class LLMProvider:
             logger.error("LLM 流式调用失败: %s", e)
             raise
 
+        final_usage: object | None = None
         content_parts: list[str] = []
         thinking_parts: list[str] = []
         tool_call_chunks: dict[int, dict[str, str]] = {}
         tool_call_seen = False
 
         async for chunk in stream:
+            chunk_usage = getattr(chunk, "usage", None)
+            if chunk_usage is not None:
+                final_usage = chunk_usage
             choices = getattr(chunk, "choices", []) or []
             if not choices:
                 continue
@@ -224,10 +246,15 @@ class LLMProvider:
         content = "".join(content_parts).strip() or None
         thinking = "".join(thinking_parts).strip() or None
 
+        prompt, completion, cached = _extract_usage(final_usage)
         return LLMResponse(
             content=content,
             tool_calls=tool_calls,
             thinking=thinking,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            cache_prompt_tokens=prompt,
+            cache_hit_tokens=cached,
         )
 
     async def simple_chat(
