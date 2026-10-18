@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Mapping
 from contextlib import suppress
 from typing import Protocol, cast, runtime_checkable
@@ -26,6 +27,7 @@ class ObservePlugin(Plugin):
         self._writer_task = None
         self._retention_task = None
         self._collector = None
+        self._lf_sink = None
 
     async def initialize(self) -> None:
         workspace = self.context.workspace
@@ -52,10 +54,22 @@ class ObservePlugin(Plugin):
         self.context.event_bus.on(RetrievalCompleted, self._observe_retrieval)
         self.context.event_bus.on(MemoryWritten, self._observe_memory_written)
 
+        if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"):
+            try:
+                from plugins.observe.langfuse_sink import LangfuseSink
+
+                self._lf_sink = LangfuseSink()
+                logger.info("[observe] langfuse sink 已启用")
+            except Exception:
+                logger.warning("[observe] langfuse sink 初始化失败，跳过上报", exc_info=True)
+
     async def terminate(self) -> None:
         collector = getattr(self, "_collector", None)
         if collector is not None:
             await collector.uninstall()
+        sink = getattr(self, "_lf_sink", None)
+        if sink is not None:
+            sink.flush()
         writer = getattr(self, "_writer", None)
         if writer is not None:
             # 退出前把队列写完，避免丢掉最后一批（往往是崩溃现场）
@@ -75,7 +89,16 @@ class ObservePlugin(Plugin):
         writer = getattr(self, "_writer", None)
         if not isinstance(writer, _ObserveWriter):
             return
-        _emit_turn_trace(writer, event)
+        trace = _build_turn_trace(event)
+        writer.emit(trace)
+        sink = getattr(self, "_lf_sink", None)
+        if sink is not None:
+            sink.emit_turn(trace)
+        logger.info(
+            "[observe] turn_trace 已入队 session=%s tool_calls=%d",
+            event.session_key,
+            len(event.tool_calls or []),
+        )
 
     def _observe_retrieval(self, event: RetrievalCompleted) -> None:
         writer = getattr(self, "_writer", None)
@@ -90,39 +113,32 @@ class ObservePlugin(Plugin):
         writer.emit(_to_memory_write_trace(event))
 
 
-def _emit_turn_trace(writer: _ObserveWriter, event) -> None:
+def _build_turn_trace(event) -> "TurnTraceEvent":
     from plugins.observe.events import TurnTrace as TurnTraceEvent
 
-    writer.emit(
-        TurnTraceEvent(
-            source="agent",
-            session_key=event.session_key,
-            user_msg=event.input_message,
-            llm_output=event.assistant_response,
-            raw_llm_output=None,
-            meme_tag=event.meme_tag,
-            meme_media_count=None,
-            tool_calls=list(event.tool_calls or []),
-            tool_chain_json=None,
-            history_window=None,
-            history_messages=event.history_messages,
-            history_chars=event.history_chars,
-            history_tokens=None,
-            prompt_tokens=event.prompt_tokens,
-            next_turn_baseline_tokens=None,
-            react_iteration_count=event.react_iteration_count,
-            react_input_sum_tokens=event.react_input_sum_tokens,
-            react_input_peak_tokens=event.react_input_peak_tokens,
-            react_final_input_tokens=event.react_final_input_tokens,
-            react_cache_prompt_tokens=event.react_cache_prompt_tokens,
-            react_cache_hit_tokens=event.react_cache_hit_tokens,
-            turn_id=event.turn_id,
-        )
-    )
-    logger.info(
-        "[observe] turn_trace 已入队 session=%s tool_calls=%d",
-        event.session_key,
-        len(event.tool_calls or []),
+    return TurnTraceEvent(
+        source="agent",
+        session_key=event.session_key,
+        user_msg=event.input_message,
+        llm_output=event.assistant_response,
+        raw_llm_output=None,
+        meme_tag=event.meme_tag,
+        meme_media_count=None,
+        tool_calls=list(event.tool_calls or []),
+        tool_chain_json=None,
+        history_window=None,
+        history_messages=event.history_messages,
+        history_chars=event.history_chars,
+        history_tokens=None,
+        prompt_tokens=event.prompt_tokens,
+        next_turn_baseline_tokens=None,
+        react_iteration_count=event.react_iteration_count,
+        react_input_sum_tokens=event.react_input_sum_tokens,
+        react_input_peak_tokens=event.react_input_peak_tokens,
+        react_final_input_tokens=event.react_final_input_tokens,
+        react_cache_prompt_tokens=event.react_cache_prompt_tokens,
+        react_cache_hit_tokens=event.react_cache_hit_tokens,
+        turn_id=event.turn_id,
     )
 
 

@@ -144,3 +144,22 @@ def test_writer_persists_turn_id_and_stats(tmp_path):
     assert row[1] == 90
     assert row[2] == 120
     assert '"name": "t"' in row[3]
+
+
+from plugins.observe.langfuse_sink import build_maskers, mask_text
+
+
+def test_mask_text_default_patterns():
+    maskers = build_maskers([])
+    text = "我的 key 是 sk-abcdefgh12345678，电话 13812345678"
+    out = mask_text(text, maskers)
+    assert "sk-abcdefgh12345678" not in out
+    assert "13812345678" not in out
+    assert "[masked]" in out
+
+
+def test_mask_text_custom_and_empty():
+    maskers = build_maskers([r"吴文"])
+    assert mask_text("吴文的猫", maskers) == "[masked]的猫"
+    assert mask_text(None, maskers) is None
+    assert mask_text("", maskers) == ""
