@@ -7,12 +7,14 @@ import base64
 import logging
 import mimetypes
 import re
+import uuid
 from datetime import datetime, timedelta, timezone as _tz_utc
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from ..config import Config
 from ..bus import EventBus, InboundMessage, OutboundMessage, TurnStartEvent, TurnEndEvent, TurnCommitted, RetrievalCompleted
+from ..observe_ctx import current_turn_id
 from ..session import SessionManager
 from ..plugins.manager import PluginManager
 from ..lifecycle import (
@@ -615,6 +617,7 @@ class TomatoCatAgent:
                         query=text,
                         hits=[],
                         error=str(e),
+                        turn_id=current_turn_id.get(),
                     )
                 )
         elif self.memory:
@@ -642,6 +645,18 @@ class TomatoCatAgent:
             session.add_user_message(user_text_with_time, images=image_contents)
         else:
             session.add_user_message(user_text_with_time)
+
+        turn_id = uuid.uuid4().hex[:16]
+        turn_token = current_turn_id.set(turn_id)
+        tool_call_records: list[dict[str, Any]] = []
+        react_iteration_count = 0
+        react_input_sum = 0
+        react_input_peak = 0
+        react_final_input = 0
+        react_cache_prompt = 0
+        react_cache_hit = 0
+        last_history_messages = 0
+        last_history_chars = 0
 
         final_response = ""
         final_thinking = ""
@@ -744,6 +759,18 @@ class TomatoCatAgent:
                 on_delta=_delta if on_delta and iteration == 0 else None,
             )
 
+            react_iteration_count += 1
+            react_input_sum += response.prompt_tokens
+            react_input_peak = max(react_input_peak, response.prompt_tokens)
+            react_final_input = response.prompt_tokens
+            react_cache_prompt += response.cache_prompt_tokens
+            react_cache_hit += response.cache_hit_tokens
+            last_history_messages = len(messages)
+            last_history_chars = sum(
+                len(msg.get("content")) if isinstance(msg.get("content"), str) else 0
+                for msg in messages
+            )
+
             if response.thinking:
                 final_thinking += response.thinking + "\n\n"
 
@@ -772,6 +799,10 @@ class TomatoCatAgent:
                         logger.warning("[tool_loop_guard] %s", loop_msg)
                         result = f"[tool_loop_guard] {loop_msg} 请尝试其他方法或向用户说明情况。"
                         session.add_tool_result(tc.id, tc.name, result)
+                        tool_call_records.append({
+                            "name": tc.name, "args": _format_arguments(tc.arguments),
+                            "result": result, "result_preview": result[:200], "status": "blocked",
+                        })
                         final_response = "喵... 我好像陷入了循环，换个方式试试？"
                         stop_after_step = True
                         for skipped in response.tool_calls[tool_index + 1:]:
@@ -788,6 +819,10 @@ class TomatoCatAgent:
                         logger.warning("[shell_safety] %s", safety_reason)
                         result = f"[shell_safety] {safety_reason}"
                         session.add_tool_result(tc.id, tc.name, result)
+                        tool_call_records.append({
+                            "name": tc.name, "args": _format_arguments(tc.arguments),
+                            "result": result, "result_preview": result[:200], "status": "blocked",
+                        })
                         final_response = "喵... 这个命令不安全，我不能执行哦~"
                         stop_after_step = True
                         for skipped in response.tool_calls[tool_index + 1:]:
@@ -798,7 +833,7 @@ class TomatoCatAgent:
                             )
                         break
 
-                    tool_info = {"name": tc.name, "status": "running"}
+                    tool_info = {"name": tc.name, "args": _format_arguments(tc.arguments), "status": "running"}
                     all_tool_calls.append(tool_info)
 
                     if on_delta:
@@ -812,6 +847,8 @@ class TomatoCatAgent:
 
                     tool_info["status"] = "done"
                     tool_info["result_preview"] = result[:200] if result else ""
+                    tool_info["result"] = result or ""
+                    tool_call_records.append(dict(tool_info))
 
                     if on_delta:
                         await on_delta(channel, session_key, "tool_call_done", tool_info)
@@ -912,8 +949,20 @@ class TomatoCatAgent:
                 assistant_response=final_response,
                 tools_used=tools_used_so_far,
                 thinking=final_thinking.strip(),
+                turn_id=turn_id,
+                tool_calls=tool_call_records,
+                react_iteration_count=react_iteration_count or None,
+                react_input_sum_tokens=react_input_sum or None,
+                react_input_peak_tokens=react_input_peak or None,
+                react_final_input_tokens=react_final_input or None,
+                react_cache_prompt_tokens=react_cache_prompt or None,
+                react_cache_hit_tokens=react_cache_hit or None,
+                history_messages=last_history_messages or None,
+                history_chars=last_history_chars or None,
+                prompt_tokens=react_final_input or None,
             )
         )
+        current_turn_id.reset(turn_token)
 
         return {
             "text": final_response,

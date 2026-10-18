@@ -22,6 +22,7 @@ from tomatocat.memory2.store import VectorMemoryStore, MemoryHit
 from tomatocat.memory2.embedder import Embedder
 from tomatocat.memory2.retriever import Retriever
 from tomatocat.memory import MemoryEngine as FileMemoryEngine
+from tomatocat.observe_ctx import current_turn_id
 
 logger = logging.getLogger("plugins.default_memory")
 
@@ -165,6 +166,7 @@ class DefaultMemoryEngine(MemoryEngine):
                             for hit in hits
                         ],
                         injected_count=len(hits),
+                        turn_id=current_turn_id.get(),
                     )
                 )
 
@@ -183,6 +185,7 @@ class DefaultMemoryEngine(MemoryEngine):
                         query=request.text,
                         hits=[],
                         error=str(e),
+                        turn_id=current_turn_id.get(),
                     )
                 )
             return MemoryQueryResult(trace={"error": str(e)})
