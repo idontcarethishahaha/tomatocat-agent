@@ -65,3 +65,82 @@ def test_turn_context_var():
     finally:
         current_turn_id.reset(token)
     assert current_turn_id.get() is None
+
+
+import sqlite3
+from pathlib import Path
+
+from plugins.observe.db import open_db
+from plugins.observe.events import TurnTrace
+from plugins.observe.writer import TraceWriter, _serialize_tool_calls
+
+
+def _turn_trace(**over):
+    base = dict(
+        source="agent", session_key="s1", user_msg="hi", llm_output="yo",
+        raw_llm_output=None, meme_tag=None, meme_media_count=None,
+        tool_calls=[{"name": "t", "args": "x" * 400, "result": "r" * 600, "status": "done"}],
+        tool_chain_json=None, history_window=None, history_messages=5,
+        history_chars=120, history_tokens=None, prompt_tokens=90,
+        next_turn_baseline_tokens=None, react_iteration_count=1,
+        react_input_sum_tokens=90, react_input_peak_tokens=90,
+        react_final_input_tokens=90, react_cache_prompt_tokens=90,
+        react_cache_hit_tokens=10, error=None, turn_id="turn-1",
+    )
+    base.update(over)
+    return TurnTrace(**base)
+
+
+def test_db_has_turn_id_on_all_tables(tmp_path):
+    conn = open_db(tmp_path / "observe.db")
+    for table in ("turns", "rag_queries", "memory_writes"):
+        cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        assert "turn_id" in cols, table
+    conn.close()
+
+
+def test_migrates_existing_db_without_turn_id(tmp_path):
+    db_path = tmp_path / "observe.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("CREATE TABLE turns (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT)")
+    conn.commit()
+    conn.close()
+    conn = open_db(db_path)
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(turns)").fetchall()}
+    assert "turn_id" in cols
+    conn.close()
+
+
+def test_serialize_tool_calls_truncates():
+    out = _serialize_tool_calls([{"name": "t", "args": "a" * 400, "result": "r" * 600}])
+    import json as _json
+    data = _json.loads(out)
+    assert len(data[0]["args"]) == 300
+    assert len(data[0]["result"]) == 500
+
+
+def test_writer_persists_turn_id_and_stats(tmp_path):
+    import asyncio
+
+    async def _run():
+        writer = TraceWriter(tmp_path / "observe.db")
+        task = asyncio.create_task(writer.run())
+        await asyncio.sleep(0.05)
+        writer.emit(_turn_trace())
+        await writer.drain()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    asyncio.run(_run())
+    conn = sqlite3.connect(str(tmp_path / "observe.db"))
+    row = conn.execute(
+        "SELECT turn_id, react_input_sum_tokens, history_chars, tool_calls FROM turns"
+    ).fetchone()
+    conn.close()
+    assert row[0] == "turn-1"
+    assert row[1] == 90
+    assert row[2] == 120
+    assert '"name": "t"' in row[3]

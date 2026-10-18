@@ -105,7 +105,7 @@ def _write_turn(conn, e: TurnTrace, ts: str) -> None:
         conn.execute(
             """
             INSERT INTO turns (
-                ts, source, session_key, user_msg, llm_output,
+                ts, source, session_key, turn_id, user_msg, llm_output,
                 raw_llm_output, meme_tag, meme_media_count,
                 tool_calls, tool_chain_json,
                 history_window, history_messages, history_chars,
@@ -115,12 +115,13 @@ def _write_turn(conn, e: TurnTrace, ts: str) -> None:
                 react_cache_prompt_tokens, react_cache_hit_tokens,
                 error
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ts,
                 e.source,
                 e.session_key,
+                e.turn_id,
                 e.user_msg,
                 e.llm_output,
                 e.raw_llm_output,
@@ -167,14 +168,15 @@ def _write_rag(conn, e: RagQueryLog, ts: str) -> None:
         conn.execute(
             """
             INSERT INTO rag_queries (
-                ts, caller, session_key, query, orig_query,
+                ts, caller, session_key, turn_id, query, orig_query,
                 aux_queries, hits_json, injected_count, route_decision, error
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ts,
                 e.caller,
                 e.session_key,
+                e.turn_id,
                 e.query,
                 e.orig_query,
                 json.dumps(e.aux_queries, ensure_ascii=False) if e.aux_queries else None,
@@ -264,12 +266,13 @@ def _write_memory_write(conn, e: MemoryWriteTrace, ts: str) -> None:
     with conn:
         conn.execute(
             """
-            INSERT INTO memory_writes (ts, session_key, source_ref, action, memory_type, item_id, summary, superseded_ids, error)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO memory_writes (ts, session_key, turn_id, source_ref, action, memory_type, item_id, summary, superseded_ids, error)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ts,
                 e.session_key,
+                e.turn_id,
                 e.source_ref,
                 e.action,
                 e.memory_type,
