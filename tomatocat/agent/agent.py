@@ -592,6 +592,10 @@ class TomatoCatAgent:
             system_prompt += build_current_session_prompt(channel=channel, chat_id=session_key)
             session.messages.insert(0, _system_message(system_prompt))
 
+        # turn_id 必须在记忆检索之前设置，被动 RAG 事件才能关联到本轮
+        turn_id = uuid.uuid4().hex[:16]
+        turn_token = current_turn_id.set(turn_id)
+
         retrieved_memory_block = ""
         if self.memory and _should_search_memory(text):
             try:
@@ -646,8 +650,6 @@ class TomatoCatAgent:
         else:
             session.add_user_message(user_text_with_time)
 
-        turn_id = uuid.uuid4().hex[:16]
-        turn_token = current_turn_id.set(turn_id)
         tool_call_records: list[dict[str, Any]] = []
         react_iteration_count = 0
         react_input_sum = 0
