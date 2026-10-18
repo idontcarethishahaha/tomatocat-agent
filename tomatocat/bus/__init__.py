@@ -178,6 +178,17 @@ class TurnCommitted:
         tools_used: list[str],
         thinking: str | None = None,
         meme_tag: str | None = None,
+        turn_id: str | None = None,
+        tool_calls: list[dict] | None = None,
+        react_iteration_count: int | None = None,
+        react_input_sum_tokens: int | None = None,
+        react_input_peak_tokens: int | None = None,
+        react_final_input_tokens: int | None = None,
+        react_cache_prompt_tokens: int | None = None,
+        react_cache_hit_tokens: int | None = None,
+        history_messages: int | None = None,
+        history_chars: int | None = None,
+        prompt_tokens: int | None = None,
     ) -> None:
         self.session_key = session_key
         self.input_message = input_message
@@ -185,6 +196,17 @@ class TurnCommitted:
         self.tools_used = tools_used
         self.thinking = thinking
         self.meme_tag = meme_tag
+        self.turn_id = turn_id
+        self.tool_calls = tool_calls or []
+        self.react_iteration_count = react_iteration_count
+        self.react_input_sum_tokens = react_input_sum_tokens
+        self.react_input_peak_tokens = react_input_peak_tokens
+        self.react_final_input_tokens = react_final_input_tokens
+        self.react_cache_prompt_tokens = react_cache_prompt_tokens
+        self.react_cache_hit_tokens = react_cache_hit_tokens
+        self.history_messages = history_messages
+        self.history_chars = history_chars
+        self.prompt_tokens = prompt_tokens
 
 
 class RetrievalCompleted:
@@ -196,6 +218,7 @@ class RetrievalCompleted:
         hits: list[dict],
         injected_count: int = 0,
         error: str | None = None,
+        turn_id: str | None = None,
     ) -> None:
         self.session_key = session_key
         self.query = query
@@ -205,6 +228,7 @@ class RetrievalCompleted:
         self.injected_count = injected_count
         self.route_decision = None
         self.error = error
+        self.turn_id = turn_id
 
 
 class MemoryWritten:
@@ -219,6 +243,7 @@ class MemoryWritten:
         summary: str | None = None,
         superseded_ids: list[str] = None,
         error: str | None = None,
+        turn_id: str | None = None,
     ) -> None:
         self.session_key = session_key
         self.source_ref = source_ref
@@ -228,3 +253,4 @@ class MemoryWritten:
         self.summary = summary
         self.superseded_ids = superseded_ids or []
         self.error = error
+        self.turn_id = turn_id
