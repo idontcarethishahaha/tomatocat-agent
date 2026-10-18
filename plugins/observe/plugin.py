@@ -56,6 +56,11 @@ class ObservePlugin(Plugin):
         collector = getattr(self, "_collector", None)
         if collector is not None:
             await collector.uninstall()
+        writer = getattr(self, "_writer", None)
+        if writer is not None:
+            # 退出前把队列写完，避免丢掉最后一批（往往是崩溃现场）
+            with suppress(Exception, asyncio.TimeoutError):
+                await asyncio.wait_for(writer.drain(), timeout=5.0)
         for task in (
             getattr(self, "_retention_task", None),
             getattr(self, "_writer_task", None),
@@ -85,7 +90,7 @@ class ObservePlugin(Plugin):
         writer.emit(_to_memory_write_trace(event))
 
 
-def _emit_turn_trace(writer: _ObserveWriter, event: TurnCommitted) -> None:
+def _emit_turn_trace(writer: _ObserveWriter, event) -> None:
     from plugins.observe.events import TurnTrace as TurnTraceEvent
 
     writer.emit(
@@ -97,29 +102,27 @@ def _emit_turn_trace(writer: _ObserveWriter, event: TurnCommitted) -> None:
             raw_llm_output=None,
             meme_tag=event.meme_tag,
             meme_media_count=None,
-            tool_calls=[
-                {"name": tool_name, "args": "", "result": ""}
-                for tool_name in event.tools_used
-            ],
+            tool_calls=list(event.tool_calls or []),
             tool_chain_json=None,
             history_window=None,
-            history_messages=None,
-            history_chars=None,
+            history_messages=event.history_messages,
+            history_chars=event.history_chars,
             history_tokens=None,
-            prompt_tokens=None,
+            prompt_tokens=event.prompt_tokens,
             next_turn_baseline_tokens=None,
-            react_iteration_count=None,
-            react_input_sum_tokens=None,
-            react_input_peak_tokens=None,
-            react_final_input_tokens=None,
-            react_cache_prompt_tokens=None,
-            react_cache_hit_tokens=None,
+            react_iteration_count=event.react_iteration_count,
+            react_input_sum_tokens=event.react_input_sum_tokens,
+            react_input_peak_tokens=event.react_input_peak_tokens,
+            react_final_input_tokens=event.react_final_input_tokens,
+            react_cache_prompt_tokens=event.react_cache_prompt_tokens,
+            react_cache_hit_tokens=event.react_cache_hit_tokens,
+            turn_id=event.turn_id,
         )
     )
     logger.info(
         "[observe] turn_trace 已入队 session=%s tool_calls=%d",
         event.session_key,
-        len(event.tools_used),
+        len(event.tool_calls or []),
     )
 
 
@@ -147,6 +150,7 @@ def _to_rag_query_log(event: RetrievalCompleted):
         injected_count=event.injected_count,
         route_decision=event.route_decision,
         error=event.error,
+        turn_id=getattr(event, "turn_id", None),
     )
 
 
@@ -162,4 +166,5 @@ def _to_memory_write_trace(event: MemoryWritten):
         summary=event.summary,
         superseded_ids=list(event.superseded_ids),
         error=event.error,
+        turn_id=getattr(event, "turn_id", None),
     )

@@ -26,6 +26,7 @@ class RagQueryLog:
     injected_count: int
     route_decision: str | None = None
     error: str | None = None
+    turn_id: str | None = None
 
 
 @dataclass
@@ -52,6 +53,7 @@ class TurnTrace:
     react_final_input_tokens: int | None = None
     react_cache_prompt_tokens: int | None = None
     react_cache_hit_tokens: int | None = None
+    turn_id: str | None = None
 
 
 @dataclass
@@ -80,3 +82,4 @@ class MemoryWriteTrace:
     summary: str | None = None
     superseded_ids: list[str] = field(default_factory=list)
     error: str | None = None
+    turn_id: str | None = None
