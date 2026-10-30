@@ -39,6 +39,34 @@ logger = logging.getLogger(__name__)
 _TZ_CN = _tz_utc(timedelta(hours=8))
 _tz_warned = False  # 只警告一次
 
+# session_key 的渠道前缀；这些不是可发送的 chat_id
+_SESSION_CHAT_PREFIXES = ("scheduler:", "telegram:", "web:", "qq:", "cli:")
+
+
+def normalize_target(
+    channel: str,
+    chat_id: str,
+    default: tuple[str, str] | None = None,
+) -> tuple[str, str]:
+    """修正无效的推送目标。
+
+    历史任务里出现过 ``chat_id="telegram:8824..."``（带渠道前缀）和
+    ``chat_id="scheduler:xxx"``（误把会话 key 当目标），后者直接发会报 Chat not found。
+    """
+    channel = (channel or "").strip()
+    chat_id = (chat_id or "").strip()
+
+    if channel and chat_id.startswith(channel + ":"):
+        chat_id = chat_id[len(channel) + 1 :]
+    if channel == "web" and ":" in chat_id:
+        # web:{client_id}:{conversation_id} → client_id（推送落到该客户端最近会话）
+        chat_id = chat_id.split(":", 1)[0]
+    if not chat_id or chat_id.startswith(_SESSION_CHAT_PREFIXES):
+        fallback = default or ("", "")
+        if fallback[0] == channel and fallback[1]:
+            chat_id = fallback[1]
+    return channel, chat_id
+
 
 def _safe_tz(tz_name: str):
     """安全获取时区对象。
@@ -291,11 +319,17 @@ class SchedulerService:
         tracker: LatencyTracker | None = None,
         checkpoint_manager: CheckpointManager | None = None,
         task_store: TaskStore | None = None,
+        extra_targets: list[tuple[str, str]] | None = None,
+        default_target: tuple[str, str] | None = None,
     ) -> None:
         self.store_path = Path(store_path)
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         self.send_fn = send_fn
         self.agent_fn = agent_fn
+        # 除任务自身目标外，额外扇出的推送目标（去重由 _job_targets 负责）
+        self.extra_targets = list(extra_targets or [])
+        # 用于修复历史任务里无效的 chat_id（如 scheduler:xxx）
+        self.default_target = default_target
         self.default_tz = default_tz  # 避免和 datetime.timezone 重名
         self.tracker = tracker or LatencyTracker()
         self._checkpoint_manager = checkpoint_manager
@@ -523,8 +557,8 @@ class SchedulerService:
 
         if job.mode == "instant":
             message = job.message or "(提醒)"
-            await self._call_send(job.channel, job.chat_id, message)
-            logger.info("[scheduler] instant 推送完成 %r", label)
+            sent = await self._send_all(job, message)
+            logger.info("[scheduler] instant 推送完成 %r（%d 个目标）", label, sent)
         else:  # soft
             if self.agent_fn is None:
                 logger.warning("[scheduler] soft 模式但无 agent_fn，跳过任务 %s", job.id[:8])
@@ -547,10 +581,47 @@ class SchedulerService:
             )
 
             if content:
-                await self._call_send(job.channel, job.chat_id, content)
-                logger.info("[scheduler] soft 推送完成 %r", label)
+                sent = await self._send_all(job, content)
+                logger.info("[scheduler] soft 推送完成 %r（%d 个目标）", label, sent)
             else:
                 logger.warning("[scheduler] soft AI 返回空内容 %r，跳过推送", label)
+
+    def _job_targets(self, job: ScheduledJob) -> list[tuple[str, str]]:
+        """任务自身的 (channel, chat_id) + 配置的额外扇出目标，去重。"""
+        targets: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for channel, chat_id in [(job.channel, job.chat_id)] + self.extra_targets:
+            channel, chat_id = normalize_target(channel, chat_id, self.default_target)
+            if not channel or not chat_id:
+                continue
+            key = (channel, chat_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            targets.append(key)
+        return targets
+
+    async def _send_all(self, job: ScheduledJob, message: str) -> int:
+        """向任务的全部目标发送，单个目标失败不影响其他目标。
+
+        全部失败时抛出异常，保留原有的失败检查点/重试语义。
+        """
+        targets = self._job_targets(job)
+        sent = 0
+        first_error: Exception | None = None
+        for channel, chat_id in targets:
+            try:
+                await self._call_send(channel, chat_id, message)
+                sent += 1
+            except Exception as e:
+                logger.warning(
+                    "[scheduler] 任务 %s 推送到 %s:%s 失败: %s",
+                    job.id[:8], channel, chat_id, e,
+                )
+                first_error = first_error or e
+        if targets and not sent and first_error:
+            raise first_error
+        return sent
 
     async def _call_send(self, channel: str, chat_id: str, message: str) -> None:
         result = self.send_fn(channel, chat_id, message)
@@ -620,6 +691,7 @@ class SchedulerService:
             return
         try:
             raw = json.loads(self.store_path.read_text(encoding="utf-8"))
+            repaired = False
             for d in raw:
                 try:
                     d = dict(d)
@@ -633,10 +705,24 @@ class SchedulerService:
                     if d["created_at"].tzinfo is None:
                         d["created_at"] = d["created_at"].replace(tzinfo=_tz_utc.utc)
                     job = ScheduledJob(**d)
+                    fixed_channel, fixed_chat_id = normalize_target(
+                        job.channel, job.chat_id, self.default_target
+                    )
+                    if (fixed_channel, fixed_chat_id) != (job.channel, job.chat_id):
+                        logger.warning(
+                            "[scheduler] 修正任务 %s 的推送目标: %s:%s → %s:%s",
+                            job.id[:8], job.channel, job.chat_id,
+                            fixed_channel, fixed_chat_id,
+                        )
+                        job.channel = fixed_channel
+                        job.chat_id = fixed_chat_id
+                        repaired = True
                     self._jobs[job.id] = job
                 except Exception as e:
                     logger.warning("[scheduler] 任务反序列化失败: %s", e)
             logger.info("[scheduler] 已加载 %d 个任务", len(self._jobs))
+            if repaired:
+                self._save_jobs()
         except Exception as e:
             logger.warning("[scheduler] 任务文件加载失败: %s", e)
 

@@ -18,24 +18,28 @@ metadata: {"skill": {"parent": "Dev", "triggers": ["TomatoCat", "番茄猫", "�
 |---|---|---|
 | 运行时 | Python 3.12、asyncio、uvicorn | `main.py`、`tomatocat/` |
 | LLM | OpenAI 兼容 Chat Completions，支持 thinking、多模态配置 | `tomatocat/agent/llm.py`、`config.toml` |
-| Agent | 主循环 + tool call + 子 Agent profile/policy | `tomatocat/agent/agent.py` |
-| 记忆 | SQLite + Numpy embedding，语义/关键词双路召回 + RRF | `tomatocat/memory2/`、`tomatocat/memory.py` |
+| Agent | 主循环 + tool call + 子 Agent profile/policy | `tomatocat/agent/agent.py`、`tomatocat/agent/skills.py` |
+| 记忆 | 抽象 MemoryEngine + 文件记忆 + 结构化向量记忆（SQLite + Numpy），语义/关键词双路召回 + RRF | `tomatocat/plugins/default_memory/engine.py`、`tomatocat/core/memory/engine.py`、`tomatocat/memory.py`、`tomatocat/memory2/` |
+| 生命周期 | TurnLifecycle 回合钩子（挂 EventBus） | `tomatocat/lifecycle/` |
 | 工具 | 插件目录、`@tool`、动态注册、MCP 适配 | `plugins/`、`tomatocat/plugins/` |
 | 事件 | EventBus 核心事件 + 异步 observe 队列 | `tomatocat/bus/__init__.py` |
 | 接入 | Telegram、QQ、CLI Socket、桌面端回调 | `tomatocat/channels/`、`main.py` |
-| 运营 | 主动推送、定时任务、FastAPI 管理面板 | `tomatocat/proactive/`、`scheduler.py`、`dashboard_api.py` |
+| 运营 | 主动推送、定时任务、FastAPI 管理面板 + Vue3 前端 | `tomatocat/proactive/`、`scheduler.py`、`dashboard_api.py`、`observe_reader.py`、`frontend/` |
 
 ## 模块路由表
 
 | 需求类型 | 必读位置 |
 |---|---|
 | 主 Agent、上下文、LLM、工具循环、子 Agent | `Dev/tomatoCatDev/agent/SKILL.md` |
-| 五层记忆、SQLite/Numpy、召回、整合 | `Dev/tomatoCatDev/memory/SKILL.md` |
+| 文件+向量双层记忆、SQLite/Numpy、召回、整合 | `Dev/tomatoCatDev/memory/SKILL.md` |
 | 插件加载、Tool Schema、EventBus、MCP、安全 | `Dev/tomatoCatDev/plugin/SKILL.md` |
+| 回合生命周期钩子 | `tomatocat/lifecycle/facade.py`、`tomatocat/lifecycle/types.py` |
 | Telegram/QQ/CLI 会话接入 | `tomatocat/channels/` + `tomatocat/session/` |
+| 技能加载与路由 | `tomatocat/agent/skills.py`、`skills/` |
 | 主动推送和数据源 | `tomatocat/proactive/engine.py`、`mcp/` |
 | 定时任务和断点恢复 | `tomatocat/scheduler.py`、`plugins/scheduler/` |
 | 管理面板和任务观测 | `tomatocat/dashboard_api.py`、`plugins/observe/` |
+| 可观测性页面、observe.db、Dashboard 前端 | `Dev/tomatoCatDev/observe/SKILL.md` |
 
 ## 端到端架构
 
@@ -48,8 +52,8 @@ Telegram / QQ / CLI / Desktop
    ┌────────┼─────────┐
  memory   LLM      tools/plugins
    │        │          │
- SQLite   tool_call   EventBus
- Numpy      │          │
+ 文件记忆    tool_call   EventBus
+ 向量记忆      │          │
    └────────┴──────────┘
             ↓
    reply / background callback / proactive push

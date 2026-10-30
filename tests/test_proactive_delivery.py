@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 
 from tomatocat.proactive.engine import ProactiveEngine
 
@@ -151,6 +152,7 @@ def test_state_ids_are_pruned_by_recency(monkeypatch, tmp_path):
         send_fn=lambda *_: None,
     )
     engine._seen_ids.update({"old", "middle", "new"})
-    engine._seen_at.update({"old": 1.0, "middle": 2.0, "new": 3.0})
+    now = time.time()
+    engine._seen_at.update({"old": now - 2, "middle": now - 1, "new": now})
     engine._save_state()
     assert engine._seen_ids == {"middle", "new"}

@@ -125,11 +125,11 @@ class TomatoTimer(QWidget):
         header.addWidget(self._title)
         header.addStretch()
 
-        # Use the standard multiplication sign for a clear, universally
-        # rendered close/exit icon (some fonts render heavy cross glyphs oddly).
+        # 关闭键用醒目的圆形叉号，避免和右侧「+」按钮的浅色方块混淆
         self._close_btn = QPushButton("×")
-        self._close_btn.setObjectName("iconBtn")
-        self._close_btn.setFixedSize(24, 24)
+        self._close_btn.setObjectName("closeBtn")
+        self._close_btn.setFixedSize(26, 26)
+        self._close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._close_btn.setToolTip("关闭番茄钟")
         self._close_btn.clicked.connect(self.hide)
         header.addWidget(self._close_btn)
@@ -315,14 +315,35 @@ class TomatoTimer(QWidget):
                 background: #F0DCC8;
             }
             #iconBtn {
-                background: transparent;
+                background: #F7EBDD;
                 color: #7B5144;
                 border: 1px solid #E8B19A;
-                background: #F7EBDD;
-                font-size: 13px;
+                border-radius: 14px;
+                padding: 0px;
+                font-size: 15px;
             }
             #iconBtn:hover {
                 background: #E46B48;
+                color: #FFFFFF;
+            }
+            /* 关闭键：白底橙圈叉号，悬停变实心橙，一眼能认出来 */
+            #closeBtn {
+                background: #FFF7EF;
+                color: #E46B48;
+                border: 2px solid #E46B48;
+                border-radius: 13px;
+                padding: 0px 0px 2px 0px;
+                font-size: 17px;
+                font-weight: 700;
+            }
+            #closeBtn:hover {
+                background: #E46B48;
+                border-color: #E46B48;
+                color: #FFFFFF;
+            }
+            #closeBtn:pressed {
+                background: #C95138;
+                border-color: #C95138;
                 color: #FFFFFF;
             }
             QLineEdit {

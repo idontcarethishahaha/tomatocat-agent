@@ -41,4 +41,13 @@ export const filesApi = {
   read: (path) => api.get('/files/read', { params: { path } }),
 }
 
+export const observeApi = {
+  summary: () => api.get('/observe/summary'),
+  turns: (params) => api.get('/observe/turns', { params }),
+  turnDetail: (turnId) => api.get(`/observe/turns/${turnId}`),
+  rag: (params) => api.get('/observe/rag', { params }),
+  memory: (params) => api.get('/observe/memory', { params }),
+  errors: (params) => api.get('/observe/errors', { params }),
+}
+
 export default api

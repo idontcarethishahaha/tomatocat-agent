@@ -294,6 +294,95 @@ class DashboardAPI:
                 logger.error(f"[dashboard] 获取检查点失败: {e}")
                 return {"checkpoints": [], "total": 0}
 
+        @app.get("/api/observe/summary")
+        async def observe_summary():
+            from tomatocat import observe_reader
+
+            with observe_reader.snapshot(self.workspace / "observe" / "observe.db") as conn:
+                return observe_reader.fetch_summary(conn)
+
+        @app.get("/api/observe/turns")
+        async def observe_turns(
+            q: str = "", session: str = "", page: int = 1, page_size: int = 20
+        ):
+            from tomatocat import observe_reader
+
+            # sqlite 是阻塞 IO，丢线程池里跑，不卡事件循环
+            def _run():
+                with observe_reader.snapshot(
+                    self.workspace / "observe" / "observe.db"
+                ) as conn:
+                    items, total = observe_reader.fetch_turns(
+                        conn, q=q, session=session, page=page, page_size=page_size
+                    )
+                return {"items": items, "total": total}
+
+            return await asyncio.get_running_loop().run_in_executor(None, _run)
+
+        @app.get("/api/observe/turns/{turn_id}")
+        async def observe_turn_detail(turn_id: str):
+            from tomatocat import observe_reader
+
+            def _run():
+                with observe_reader.snapshot(
+                    self.workspace / "observe" / "observe.db"
+                ) as conn:
+                    detail = observe_reader.fetch_turn_detail(conn, turn_id)
+                if detail is None:
+                    raise HTTPException(status_code=404, detail="turn 不存在")
+                return detail
+
+            return await asyncio.get_running_loop().run_in_executor(None, _run)
+
+        @app.get("/api/observe/rag")
+        async def observe_rag(
+            q: str = "", session: str = "", page: int = 1, page_size: int = 20
+        ):
+            from tomatocat import observe_reader
+
+            def _run():
+                with observe_reader.snapshot(
+                    self.workspace / "observe" / "observe.db"
+                ) as conn:
+                    items, total = observe_reader.fetch_rag_queries(
+                        conn, q=q, session=session, page=page, page_size=page_size
+                    )
+                return {"items": items, "total": total}
+
+            return await asyncio.get_running_loop().run_in_executor(None, _run)
+
+        @app.get("/api/observe/memory")
+        async def observe_memory(
+            q: str = "", session: str = "", page: int = 1, page_size: int = 20
+        ):
+            from tomatocat import observe_reader
+
+            def _run():
+                with observe_reader.snapshot(
+                    self.workspace / "observe" / "observe.db"
+                ) as conn:
+                    items, total = observe_reader.fetch_memory_writes(
+                        conn, q=q, session=session, page=page, page_size=page_size
+                    )
+                return {"items": items, "total": total}
+
+            return await asyncio.get_running_loop().run_in_executor(None, _run)
+
+        @app.get("/api/observe/errors")
+        async def observe_errors(page: int = 1, page_size: int = 20):
+            from tomatocat import observe_reader
+
+            def _run():
+                with observe_reader.snapshot(
+                    self.workspace / "observe" / "observe.db"
+                ) as conn:
+                    items, total = observe_reader.fetch_global_errors(
+                        conn, page=page, page_size=page_size
+                    )
+                return {"items": items, "total": total}
+
+            return await asyncio.get_running_loop().run_in_executor(None, _run)
+
         @app.get("/")
         async def index():
             frontend_dir = Path(__file__).parent.parent / "frontend" / "dist"

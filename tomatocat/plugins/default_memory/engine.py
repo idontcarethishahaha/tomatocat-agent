@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -21,7 +22,8 @@ from tomatocat.core.memory.engine import (
 from tomatocat.memory2.store import VectorMemoryStore, MemoryHit
 from tomatocat.memory2.embedder import Embedder
 from tomatocat.memory2.retriever import Retriever
-from tomatocat.memory import MemoryEngine as FileMemoryEngine
+from tomatocat.memory import MemoryEngine as FileMemoryEngine, split_emotion_tag
+from tomatocat.memory_dream import MemoryDreamLoop, MemoryDreamer
 from tomatocat.observe_ctx import current_turn_id
 
 logger = logging.getLogger("plugins.default_memory")
@@ -46,10 +48,19 @@ class DefaultMemoryEngine(MemoryEngine):
         self._llm_provider = llm_provider
         self._event_bus = event_bus
         self._init_stores()
+        self._dreamer = self._create_dreamer()
 
     def _init_stores(self) -> None:
         db_path = self._workspace / "memory2" / "memory.db"
         self._vec_store = VectorMemoryStore(db_path, vec_dim=1024)
+        dims = self._vec_store.dimension_counts()
+        if dims and set(dims) != {self._vec_store.vec_dim}:
+            logger.warning(
+                "[memory] 记忆库存在与当前维度 %d 不一致的向量 %s，"
+                "语义检索会跳过这些旧记忆；如需恢复请清空 memory_embeddings 后重建",
+                self._vec_store.vec_dim,
+                dims,
+            )
 
         if self._config.memory.vector_enabled and self._config.llm_embedding.model:
             self._embedder = Embedder(
@@ -71,6 +82,52 @@ class DefaultMemoryEngine(MemoryEngine):
         )
         logger.info("[memory] 文件记忆引擎已初始化")
 
+    def _create_dreamer(self) -> MemoryDreamer | None:
+        """整固器依赖文件记忆层与向量库；记忆关闭或未启用 dream 时返回 None。"""
+        if not getattr(self._config.memory, "dream_enabled", True):
+            logger.info("[dream] 记忆整固未启用")
+            return None
+        return MemoryDreamer(
+            file_memory=self._file_memory,
+            vec_store=self._vec_store,
+            # 整固输出要完整重写 MEMORY.md，默认 2048 token 容易被截断成非法 JSON
+            llm_call=partial(
+                self._llm_provider.simple_chat, max_tokens=4096, temperature=0.2
+            ),
+            embedder=self._embedder,
+            interval_hours=getattr(self._config.memory, "dream_interval_hours", 24),
+            min_turns=getattr(self._config.memory, "dream_min_turns", 5),
+        )
+
+    async def dream(self, force: bool = False) -> dict[str, Any]:
+        """手动或定时触发一次记忆整固。"""
+        if self._dreamer is None:
+            return {
+                "status": "skipped",
+                "reason": "记忆整固未启用",
+                "changed": False,
+                "summary": "记忆整固未启用",
+            }
+        result = await self._dreamer.run(force=force)
+        logger.info("[dream] 整固结果: %s", result.summary_line())
+        return result.to_dict()
+
+    def create_dream_loop(self) -> MemoryDreamLoop | None:
+        """后台整固循环，供应用启动时挂到事件循环。"""
+        if self._dreamer is None:
+            return None
+        return MemoryDreamLoop(self._dreamer)
+
+    @property
+    def vec_store(self) -> VectorMemoryStore:
+        """向量记忆存储（单一数据源，供记忆插件复用）"""
+        return self._vec_store
+
+    @property
+    def embedder(self) -> Embedder | None:
+        """embedding 客户端（未启用向量检索时为 None）"""
+        return self._embedder
+
     async def ingest(self, request: MemoryIngestRequest) -> MemoryIngestResult:
         try:
             content = str(request.content)
@@ -88,14 +145,20 @@ class DefaultMemoryEngine(MemoryEngine):
             source_trust = _clamp_score(
                 request.hints.get("source_trust", _source_trust(request.source_kind))
             )
+            emotional_weight = _clamp_emotional_weight(request.hints.get("emotional_weight", 0))
+            extra = dict(request.metadata)
+            emotion = request.hints.get("emotion")
+            if emotion:
+                extra["emotion"] = str(emotion)
 
             item = await self._vec_store.add(
                 memory_type=str(memory_type),
                 summary=summary,
                 embedding=embedding,
-                extra=dict(request.metadata),
+                extra=extra,
                 source_ref=request.hints.get("source_ref", ""),
                 happened_at=request.hints.get("happened_at") or datetime.now().astimezone().isoformat(),
+                emotional_weight=emotional_weight,
                 session_key=request.scope.session_key,
                 source_kind=request.source_kind,
                 confidence=confidence,
@@ -300,7 +363,7 @@ class DefaultMemoryEngine(MemoryEngine):
             return None
 
         active_scope = scope or MemoryScope()
-        for summary in _parse_extracted_memories(extracted):
+        for summary, emotion, emotional_weight in _parse_extracted_memories(extracted):
             await self.ingest(MemoryIngestRequest(
                 content=summary,
                 source_kind="conversation_extract",
@@ -310,6 +373,8 @@ class DefaultMemoryEngine(MemoryEngine):
                     "source_ref": "post_conversation",
                     "confidence": 0.75,
                     "source_trust": 0.8,
+                    "emotion": emotion,
+                    "emotional_weight": emotional_weight,
                 },
                 metadata={
                     "channel": active_scope.channel,
@@ -337,6 +402,14 @@ def _clamp_score(value: object) -> float:
         return 1.0
 
 
+def _clamp_emotional_weight(value: object) -> int:
+    """情绪强度按 0-10 收敛，0 表示无标注。"""
+    try:
+        return max(0, min(int(value), 10))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _source_trust(source_kind: str) -> float:
     return {
         "manual": 1.0,
@@ -345,22 +418,63 @@ def _source_trust(source_kind: str) -> float:
     }.get(source_kind, 0.75)
 
 
-def _parse_extracted_memories(text: str) -> list[str]:
-    memories = []
+_MAX_EXTRACTED_PER_TURN = 6
+
+# 记忆的主语应指向用户；没有用户指向的条目多半是助手介绍的公共知识
+_USER_MARKERS = (
+    "用户", "我", "你", "喜欢", "讨厌", "偏好", "习惯",
+    "正在", "计划", "想要", "住", "工作", "养", "玩",
+)
+
+
+def _parse_extracted_memories(text: str) -> list[tuple[str, str, int]]:
+    """解析提取结果，返回 (摘要, 情绪标签, 情绪强度) 列表。"""
+    memories: list[tuple[str, str, int]] = []
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if line.startswith(("- ", "* ")):
             line = line[2:].strip()
         else:
             line = re.sub(r"^\d+[.、)]\s*", "", line)
-        if line and line != "无" and not line.startswith("#"):
-            memories.append(line)
-    return list(dict.fromkeys(memories))
+        if not line or line == "无" or line.startswith("#"):
+            continue
+        memories.append(split_emotion_tag(line))
+    # 护栏：模型有时会把助手介绍的作品/知识当作记忆，这类句子没有用户指向
+    filtered = [
+        (summary, emotion, intensity)
+        for summary, emotion, intensity in memories
+        if any(tok in summary for tok in _USER_MARKERS)
+    ]
+    if len(filtered) != len(memories):
+        logger.debug("[memory] 丢弃 %d 条无用户指向的记忆", len(memories) - len(filtered))
+    # 同一摘要只保留一条，情绪强度取最大值
+    merged: dict[str, tuple[int, str]] = {}
+    for summary, emotion, intensity in filtered:
+        if summary not in merged or intensity > merged[summary][0]:
+            merged[summary] = (intensity, emotion)
+    items = [(summary, emotion, intensity) for summary, (intensity, emotion) in merged.items()]
+    # 护栏：模型偶尔把一串并列项逐条列出（如 20 个书名），
+    # 超出上限的部分合并为一条，避免一条消息写进几十条记忆。
+    if len(items) > _MAX_EXTRACTED_PER_TURN:
+        overflow = items[_MAX_EXTRACTED_PER_TURN - 1:]
+        items = items[: _MAX_EXTRACTED_PER_TURN - 1]
+        merged_emotion, merged_intensity = max(
+            ((emotion, intensity) for _, emotion, intensity in overflow),
+            key=lambda pair: pair[1],
+        )
+        items.append(("；".join(summary for summary, _, _ in overflow), merged_emotion, merged_intensity))
+    return items
 
 
 def _infer_memory_type(summary: str) -> str:
     lowered = summary.lower()
-    if any(token in lowered for token in ("喜欢", "偏好", "习惯", "不喜欢", "prefer", "like")):
+    if any(
+        token in lowered
+        for token in (
+            "喜欢", "偏好", "习惯", "不喜欢", "讨厌", "爱看", "爱玩", "常玩",
+            "prefer", "like", "enjoy",
+        )
+    ):
         return "preference"
     if any(token in lowered for token in ("步骤", "流程", "方法", "procedure")):
         return "procedure"

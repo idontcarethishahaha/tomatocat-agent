@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import signal
 import sys
@@ -22,7 +23,21 @@ CONFIG_FILE = ROOT / "config.toml"
 WORKSPACE_DIR = ROOT / "workspace"
 PLUGINS_DIR = ROOT / "plugins"
 
+# 桌面客户端专用开关，默认关闭，不传 --no-dashboard 时行为与原版完全一致
+_NO_DASHBOARD = False
+
 sys.path.insert(0, str(ROOT))
+
+# 冻结成 exe 后 Windows 控制台默认 GBK，打印 emoji 会抛 UnicodeEncodeError；
+# 这里统一改成 utf-8，未命中（已经是 utf-8）时不产生任何影响。
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and (_stream.encoding or "").lower() in ("gbk", "cp936"):
+        _stream.reconfigure(encoding="utf-8")
+
+# Fixedsys 是 Windows 点阵字体（.fon），DirectWrite 无法创建 FontFace，
+# Qt 会回退到其他等宽字体并打印 qt.qpa.fonts 警告。仅屏蔽这一类噪音日志，
+# 不影响其他 Qt 日志；必须在 Qt 初始化前设置。
+os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.fonts=false")
 
 _LOG_FORMAT = "%(asctime)s  %(levelname)-8s  %(name)s  %(message)s"
 _LOG_DATEFMT = "%H:%M:%S"
@@ -95,6 +110,7 @@ async def serve(
     from tomatocat.channels.cli_socket import CLISocketChannel
     from tomatocat.channels.telegram import TelegramChannel
     from tomatocat.channels.qq import QQChannel
+    from tomatocat.channels.web import WebChannel
     from tomatocat.checkpoint import CheckpointManager
     from tomatocat.plugins.default_memory.plugin import DefaultMemoryPlugin, MemoryPluginBuildDeps
     from tomatocat.mcp_client import MCPClient
@@ -181,9 +197,12 @@ async def serve(
         event_bus=event_bus,
         session_manager=session_manager,
         memory=memory,
+        tool_timeout_seconds=config.agent.tool_timeout_seconds,
     )
     plugin_manager.context["config_path"] = Path(config_path).resolve()
     plugin_manager.context["config"] = config
+    # 单一数据源：记忆插件复用引擎的向量存储与 embedder（参考 akashic-agent）
+    plugin_manager.context["memory_engine"] = memory
 
     # 先创建 channels（send_to_channel 需要它）
     channels: list = []
@@ -213,6 +232,17 @@ async def serve(
             upload_dir=workspace / "uploads",
         )
         channels.append(qq_channel)
+
+    if config.channels.web.enabled and (
+        not maintenance_mode or maintenance_channel.lower() == "web"
+    ):
+        web_channel = WebChannel(
+            host=config.channels.web.host,
+            port=config.channels.web.port,
+            upload_dir=workspace / "uploads",
+            media_dirs=[workspace / config.meme.meme_dir],
+        )
+        channels.append(web_channel)
 
     send_to_channel = _make_channel_sender(channels)
 
@@ -268,6 +298,7 @@ async def serve(
         skills_loader=skills_loader,
     )
 
+    dream_loop = None
     if memory:
         logger.info("[memory] 检测到未整合的 PENDING 记忆，启动时整合...")
         # 不阻塞启动流程，异步执行记忆整合
@@ -277,6 +308,15 @@ async def serve(
             except Exception as e:
                 logger.warning(f"[memory] 启动时整合失败: {e}")
         asyncio.create_task(_safe_consolidate(), name="memory_consolidate")
+
+        # 每晚整固：满足时间与对话门槛才真正调用模型，不满足时只做检查
+        if start_background_services and getattr(config.memory, "dream_enabled", False):
+            create_dream_loop = getattr(memory, "create_dream_loop", None)
+            if create_dream_loop is not None:
+                dream_loop = create_dream_loop()
+                if dream_loop is not None:
+                    asyncio.create_task(dream_loop.run(), name="memory_dream")
+                    logger.info("[dream] 记忆整固循环已启动")
 
     async def message_handler(session_key: str, text: str, channel: str, **kwargs) -> dict:
         return await agent.handle_message(session_key, text, channel, **kwargs)
@@ -309,6 +349,7 @@ async def serve(
         async def llm_call_wrapper(prompt: str) -> str:
             return await agent.llm.simple_chat(prompt)
 
+        proactive_targets = config.proactive.all_targets()
         proactive = ProactiveEngine(
             workspace=workspace,
             mcp=mcp_client,
@@ -316,18 +357,25 @@ async def serve(
             llm_call_fn=llm_call_wrapper,
             send_fn=send_to_channel,
             poll_interval=config.proactive.poll_interval_seconds,
-            target_channel=config.proactive.target.channel,
-            target_chat_id=config.proactive.target.chat_id,
+            targets=[(t.channel, t.chat_id) for t in proactive_targets],
         )
         proactive.start()
         plugin_manager.proactive = proactive
-        logger.info(f"主动推送已启动，目标: {config.proactive.target.channel}")
+        logger.info(
+            "主动推送已启动，目标: %s",
+            ", ".join(f"{t.channel}:{t.chat_id}" for t in proactive_targets),
+        )
 
     scheduler = None
     scheduler_plugin = None
     if start_background_services and config.scheduler.enabled:
-        default_channel = config.scheduler.default_channel or config.proactive.target.channel
-        default_chat_id = config.scheduler.default_chat_id or config.proactive.target.chat_id
+        # 定时任务需要一个具体会话：优先 telegram/qq 等单聊渠道，web 的 "*" 是广播
+        fallback = next(
+            (t for t in config.proactive.all_targets() if t.channel != "web"),
+            config.proactive.all_targets()[0],
+        ) if config.proactive.all_targets() else config.proactive.target
+        default_channel = config.scheduler.default_channel or fallback.channel
+        default_chat_id = config.scheduler.default_chat_id or fallback.chat_id
 
         async def scheduler_agent_fn(
             content: str,
@@ -335,7 +383,14 @@ async def serve(
             chat_id: str,
             session_key: str,
         ) -> str:
-            result = await agent.handle_message(session_key, content, channel)
+            # 定时任务是系统触发：明确要求直接产出提醒内容，别再让模型去调 schedule
+            content = (
+                "【定时任务触发】直接输出要发送给用户的提醒内容，"
+                "不要调用任何工具（包括 schedule）。\n" + content
+            )
+            result = await agent.handle_message(
+                session_key, content, channel, chat_id=chat_id
+            )
             if isinstance(result, dict):
                 return result.get("text", "")
             return str(result)
@@ -347,6 +402,8 @@ async def serve(
             default_tz=config.scheduler.timezone,
             checkpoint_manager=checkpoint_manager,
             task_store=task_store,
+            extra_targets=config.scheduler.fanout_targets(),
+            default_target=(default_channel, default_chat_id),
         )
         await scheduler.start()
 
@@ -361,7 +418,7 @@ async def serve(
         logger.info("定时任务服务已启动，时区: %s", config.scheduler.timezone)
 
     dashboard = None
-    if start_background_services:
+    if start_background_services and not _NO_DASHBOARD:
         from tomatocat.dashboard_api import DashboardAPI
         dashboard = DashboardAPI(
             workspace=workspace,
@@ -383,6 +440,7 @@ async def serve(
         "subagent_manager": subagent_manager,
         "memory": memory,
         "memory_runtime": memory_runtime,
+        "dream_loop": dream_loop,
         "meme_service": meme_service,
         "channels": channels,
         "proactive": proactive,
@@ -410,6 +468,11 @@ async def _shutdown_context(ctx: dict) -> None:
             await cleanup("Dashboard", ctx["dashboard"].stop)
         if ctx.get("proactive"):
             await cleanup("Proactive", ctx["proactive"].stop)
+        dream_loop = ctx.get("dream_loop")
+        if dream_loop is not None:
+            cleanup_sync = getattr(dream_loop, "stop", None)
+            if cleanup_sync is not None:
+                await cleanup("MemoryDream", cleanup_sync)
         if ctx.get("scheduler"):
             await cleanup("Scheduler", ctx["scheduler"].stop)
         if ctx.get("subagent_manager"):
@@ -435,9 +498,31 @@ async def _shutdown_context(ctx: dict) -> None:
             await cleanup("实例锁", instance_lock.release)
 
 
-async def _serve_forever(config_path: Path, workspace: Path) -> None:
+def _write_ready_file(path: Path | None, ctx: dict) -> None:
+    """启动完成后写就绪文件，供 Electron 等外壳读取真实端口（--ready-file）"""
+    if path is None:
+        return
+    port = 0
+    for channel in ctx.get("channels", []):
+        if channel.__class__.__name__ == "WebChannel":
+            port = int(getattr(channel, "port", 0) or 0)
+            break
+    payload = {"pid": os.getpid(), "port": port}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        logger.exception("写入就绪文件失败: %s", path)
+
+
+async def _serve_forever(
+    config_path: Path, workspace: Path, ready_file: Path | None = None
+) -> None:
     """默认模式：和 v2 完全一致的启动方式"""
     ctx = await serve(config_path, workspace)
+    _write_ready_file(ready_file, ctx)
     stop_event = ctx["stop_event"]
     loop = asyncio.get_running_loop()
 
@@ -701,6 +786,8 @@ def _has_flag(args: list[str], flag: str) -> bool:
 
 
 def main() -> None:
+    global _NO_DASHBOARD
+
     args = sys.argv[1:]
     config_path = CONFIG_FILE
     workspace = WORKSPACE_DIR
@@ -708,6 +795,7 @@ def main() -> None:
     try:
         config_value = _get_flag_value(args, "--config")
         workspace_value = _get_flag_value(args, "--workspace")
+        ready_value = _get_flag_value(args, "--ready-file")
     except ValueError as exc:
         print(str(exc))
         sys.exit(1)
@@ -716,6 +804,8 @@ def main() -> None:
         config_path = Path(config_value)
     if workspace_value:
         workspace = Path(workspace_value)
+    ready_file = Path(ready_value) if ready_value else None
+    _NO_DASHBOARD = _has_flag(args, "--no-dashboard")
 
     if _has_flag(args, "jobs"):
         from tomatocat.task_store import TaskStore
@@ -748,7 +838,7 @@ def main() -> None:
     if _has_flag(args, "--desktop"):
         _run_desktop(config_path, workspace)
     else:
-        asyncio.run(_serve_forever(config_path, workspace))
+        asyncio.run(_serve_forever(config_path, workspace, ready_file))
 
 
 if __name__ == "__main__":

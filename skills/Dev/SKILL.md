@@ -8,30 +8,34 @@ metadata: {"skill": {"always": true, "triggers": ["开发", "改代码", "Tomato
 
 ## 项目定位
 
-面向个人用户、主打拟人陪伴的多端 AI 助手。桌面宠物、Telegram、QQ 和 CLI 的请求进入同一个异步 Agent 循环，结合五层记忆、插件工具、MCP、后台子 Agent 和主动推送完成陪伴、记账、学习规划、调研与定时任务。
+面向个人用户、主打拟人陪伴的多端 AI 助手。桌面宠物、Telegram、QQ 和 CLI 的请求进入同一个异步 Agent 循环，结合文件+向量双层记忆、插件工具、MCP、后台子 Agent 和主动推送完成陪伴、记账、学习规划、调研与定时任务。
 
 ## 技术栈速查
 
 | 模块 | 技术栈 | 入口 |
 |---|---|---|
-| Agent | Python 3.12 + asyncio + OpenAI 兼容接口 | `tomatocat/agent/agent.py` |
-| 记忆 | SQLite + Numpy，自研 embedding store，语义/关键词双路召回 + RRF | `tomatocat/memory.py`、`tomatocat/memory2/` |
+| Agent | Python 3.12 + asyncio + OpenAI 兼容接口 | `tomatocat/agent/agent.py`、`tomatocat/agent/skills.py` |
+| 记忆 | 抽象 MemoryEngine 接口 + 兼容文件记忆（Markdown/向量 json）+ 结构化向量记忆（SQLite + Numpy），语义/关键词双路召回 + RRF | `tomatocat/plugins/default_memory/engine.py`、`tomatocat/core/memory/engine.py`、`tomatocat/memory.py`、`tomatocat/memory2/` |
+| 回合生命周期 | TurnLifecycle 钩子，挂在 EventBus（Before/AfterTurn、PromptRender、ToolCall 等） | `tomatocat/lifecycle/` |
 | 插件 | Python Plugin + `@tool` + PluginManager + EventBus | `plugins/`、`tomatocat/plugins/`、`tomatocat/bus/` |
 | 后台任务 | research/scripting/general profile + sandbox task dir | `tomatocat/agent/background/` |
 | 接入 | Telegram、QQ、CLI Socket、桌面回调 | `tomatocat/channels/`、`main.py` |
 | 外部能力 | MCP stdio servers（weather/arxiv 等） | `tomatocat/mcp_client.py`、`mcp/` |
-| 管理与观测 | FastAPI + uvicorn + structured logs | `tomatocat/dashboard_api.py`、`plugins/observe/` |
+| 管理与观测 | FastAPI + uvicorn + Vue3/Element Plus 前端 + structured logs | `tomatocat/dashboard_api.py`、`tomatocat/observe_reader.py`、`plugins/observe/`、`frontend/` |
 
 ## 模块路由表
 
 | 需求类型 | 必读位置 |
 |---|---|
 | 主 Agent、LLM、上下文、工具循环、子 Agent | `Dev/tomatoCatDev/agent/SKILL.md` |
-| 五层记忆、持久化、双路检索、RRF、整合 | `Dev/tomatoCatDev/memory/SKILL.md` |
+| 文件+向量双层记忆、持久化、双路检索、RRF、整合 | `Dev/tomatoCatDev/memory/SKILL.md` |
 | 插件加载、工具 Schema、EventBus、MCP、安全 | `Dev/tomatoCatDev/plugin/SKILL.md` |
+| 回合生命周期钩子（TurnLifecycle） | `tomatocat/lifecycle/facade.py`、`tomatocat/lifecycle/types.py` |
 | 会话、多端消息和回调 | `tomatocat/session/`、`tomatocat/channels/` |
+| 技能加载与路由（SkillsLoader） | `tomatocat/agent/skills.py`、`skills/` |
 | 主动推送、MCP 数据源、定时任务 | `tomatocat/proactive/`、`mcp/`、`tomatocat/scheduler.py` |
 | 管理接口、任务状态、故障排查 | `tomatocat/dashboard_api.py`、`plugins/observe/` |
+| 可观测性页面、observe.db、Dashboard 前端 | `Dev/tomatoCatDev/observe/SKILL.md` |
 
 ## 架构设计原则
 
@@ -72,15 +76,30 @@ metadata: {"skill": {"always": true, "triggers": ["开发", "改代码", "Tomato
 ```text
 tomatocat-agent/
 ├─ main.py                         # 应用启动与组件装配
-├─ config.toml                     # LLM、渠道、MCP、主动推送和 scheduler 配置
+├─ config.toml                     # LLM、渠道、记忆、MCP、主动推送和 scheduler 配置
 ├─ tomatocat/
 │  ├─ agent/                       # 主/子 Agent、后台任务和策略
-│  ├─ memory.py, memory2/          # 兼容记忆与向量记忆
-│  ├─ plugins/                     # PluginManager、@tool、EventBus
+│  │  ├─ agent.py, llm.py          # 主循环、LLM provider
+│  │  ├─ skills.py                 # SkillsLoader：技能加载与路由
+│  │  ├─ subagent.py               # 子 Agent 循环
+│  │  ├─ background/               # subagent_manager、profiles
+│  │  └─ policies/delegation.py    # 委派策略
+│  ├─ core/memory/engine.py        # 抽象 MemoryEngine、ingest/query/mutate 协议
+│  ├─ plugins/default_memory/      # 默认记忆引擎（装配文件+向量记忆，main.py 使用）
+│  ├─ memory.py                    # 兼容文件记忆（SELF/MEMORY/PENDING/HISTORY/journal/vectors.json）
+│  ├─ memory2/                     # 结构化向量记忆（store/embedder/retriever）
+│  ├─ lifecycle/                   # TurnLifecycle 回合钩子
+│  ├─ plugins/                     # PluginManager、@tool、decorators
+│  ├─ bus/__init__.py              # EventBus、事件类型、observe 队列
 │  ├─ channels/                    # Telegram/QQ/CLI
+│  ├─ session/__init__.py          # SessionManager
 │  ├─ proactive/                   # 主动推送引擎
-│  └─ dashboard_api.py             # FastAPI 管理接口
-├─ plugins/                        # 具体插件实现
+│  ├─ scheduler.py, task_store.py  # 定时任务、后台任务状态库
+│  ├─ dashboard_api.py             # FastAPI 管理接口
+│  ├─ observe_reader.py            # observe.db 快照只读访问器
+│  └─ observe_ctx.py               # turn_id ContextVar
+├─ plugins/                        # 具体插件实现（15 个能力插件，observe 负责观测入库）
+├─ frontend/                       # Vue3 Dashboard（构建产物 dist/ 由 FastAPI 服务）
 ├─ mcp/                            # weather/arxiv MCP server
 └─ skills/Dev/                     # 本开发技能体系
 ```

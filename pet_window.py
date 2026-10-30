@@ -38,6 +38,7 @@ ANIMATION_MAP = {
 
 class PetWindow(QWidget):
     _analysis_done = pyqtSignal(str)
+    dream_done = pyqtSignal(str)
 
     def __init__(self, agent_context=None, agent_loop=None, workspace: str = ""):
         super().__init__()
@@ -63,6 +64,7 @@ class PetWindow(QWidget):
             self._setup_sprite_animation()
 
         self.sys = PetSystems(self, workspace=self.workspace)
+        self.dream_done.connect(self.sys.show_bubble)
 
         self._anim_name = "idle"
         if self._use_gif:

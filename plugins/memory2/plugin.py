@@ -44,11 +44,29 @@ class Memory2Plugin(Plugin):
         self._embedder = None
         self._store = None
         self._enabled = False
+        self._owns_resources = False  # True = 自建资源（兜底路径），terminate 时才关闭
 
     async def initialize(self) -> None:
         global _EMBEDDER, _STORE, _ENABLED
 
-        # 从 config 读取配置
+        # 优先复用主引擎的向量存储与 embedder（单一数据源，与自动记忆链路共库，
+        # 参考 akashic-agent 的 recall_memory 直接走同一 memory 引擎的设计）
+        engine = self.context.shared.get("memory_engine")
+        if engine is not None and getattr(engine, "vec_store", None) is not None:
+            self._store = engine.vec_store
+            self._embedder = engine.embedder
+            self._enabled = self._embedder is not None
+            _STORE, _EMBEDDER, _ENABLED = self._store, self._embedder, self._enabled
+            if self._enabled:
+                log.info(
+                    "[memory2] 已接入主引擎记忆库，共 %d 条向量记忆",
+                    self._store.count(),
+                )
+            else:
+                log.info("[memory2] 主引擎向量检索未启用，memory 工具不可用")
+            return
+
+        # 兜底：引擎不可用时按 config.toml 独立初始化
         config = self._get_config()
         if not config.get("enabled", False):
             log.info("[memory2] 未启用（enabled=false）")
@@ -77,6 +95,7 @@ class Memory2Plugin(Plugin):
             _STORE = self._store
             self._enabled = True
             _ENABLED = True
+            self._owns_resources = True
 
             count = self._store.count()
             log.info("[memory2] 已启用，共 %d 条向量记忆", count)
@@ -86,6 +105,8 @@ class Memory2Plugin(Plugin):
             _ENABLED = False
 
     async def terminate(self) -> None:
+        if not self._owns_resources:
+            return  # 复用主引擎资源，生命周期归引擎管，不能在这里关闭
         if self._embedder:
             try:
                 await self._embedder.close()

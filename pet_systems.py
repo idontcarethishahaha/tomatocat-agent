@@ -1,15 +1,18 @@
 """Backend systems for the desktop pet: tray, menu, idle, mood, clipboard."""
+import asyncio
 import random
 import time
 import sys
 
 from PyQt6.QtWidgets import QMenu, QSystemTrayIcon, QLabel
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QPainter, QColor, QIcon, QPixmap, QAction
+from PyQt6.QtGui import QPainter, QColor, QIcon, QPixmap, QAction, QCursor
 
 from sprites import ANIMATIONS
 from config_mgr import load_config, save_config
 from tomato_timer import TomatoTimer
+from calendar_window import CalendarWindow
+from memo_window import MemoWindow
 
 
 class IdleDetector:
@@ -79,6 +82,8 @@ class PetSystems:
         self._menu = None
         self._bubble_label = None
         self._tomato_timer = None
+        self._calendar = None
+        self._memo = None
 
         # Mood
         self._mood = self._safe_percentage(self._cfg.get("mood", 70), 70)
@@ -193,6 +198,9 @@ class PetSystems:
         self._menu.addAction("💬 聊天").triggered.connect(self.pet._open_chat)
         self._menu.addAction("😴 睡觉/醒来").triggered.connect(self._toggle_sleep)
         self._menu.addAction("🍅 番茄钟").triggered.connect(self._open_tomato_timer)
+        self._menu.addAction("📅 日历").triggered.connect(self._open_calendar)
+        self._menu.addAction("📝 备忘录").triggered.connect(self._open_memo)
+        self._menu.addAction("🧠 整理记忆").triggered.connect(self._organize_memory)
         self._menu.addSeparator()
 
         # -- Quick launch --
@@ -343,6 +351,55 @@ class PetSystems:
         self._tomato_timer.show()
         self._tomato_timer.raise_()
         self._tomato_timer.activateWindow()
+
+    def _open_calendar(self):
+        if self._calendar is None:
+            self._calendar = CalendarWindow(workspace=self.workspace)
+        self._calendar.show_at(QCursor.pos())
+
+    def _open_memo(self):
+        if self._memo is None:
+            self._memo = MemoWindow(workspace=self.workspace)
+        self._memo.show_at(QCursor.pos())
+
+    def _organize_memory(self):
+        """手动触发一次记忆整固（dream），结果通过信号回到主线程气泡。"""
+        ctx = getattr(self.pet, "agent_context", None) or {}
+        memory = ctx.get("memory")
+        loop = getattr(self.pet, "agent_loop", None)
+        if memory is None or loop is None:
+            self.show_bubble("记忆系统还没准备好喵~")
+            return
+        if getattr(self, "_dream_running", False):
+            self.show_bubble("正在整理记忆，稍等一下喵~")
+            return
+
+        self._dream_running = True
+        self.show_bubble("让我整理一下记忆，像做个小梦一样… (=｀ω´=)")
+
+        async def _dream():
+            return await memory.dream(force=True)
+
+        future = asyncio.run_coroutine_threadsafe(_dream(), loop)
+
+        def _done(fut):
+            self._dream_running = False
+            try:
+                result = fut.result()
+                status = result.get("status")
+                if status == "completed":
+                    message = "记忆整理好啦喵！" + result.get("summary", "")
+                elif status == "busy":
+                    message = "我还在整理上一条记忆，等下再来喵~"
+                elif status == "failed":
+                    message = "做梦失败了…" + str(result.get("reason", ""))
+                else:
+                    message = str(result.get("summary") or "记忆还不用整理，先歇会儿喵~")
+            except Exception as exc:
+                message = f"整理记忆时出错了：{exc}"
+            self.pet.dream_done.emit(message)
+
+        future.add_done_callback(_done)
 
     @property
     def is_sleeping(self):

@@ -17,9 +17,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Awaitable
 
@@ -30,6 +31,51 @@ from .checkpoint import CheckpointManager
 from .embedding import EmbeddingService
 
 log = logging.getLogger(__name__)
+
+# 记忆主语应指向用户；没有用户指向的条目多为助手介绍的公共知识，直接丢弃
+_USER_MARKERS = (
+    "用户", "我", "你", "喜欢", "讨厌", "偏好", "习惯",
+    "正在", "计划", "想要", "住", "工作", "养", "玩",
+)
+
+# 情绪标注：提取结果形如「摘要 || joy || 6」，强度 1-10
+_EMOTION_LABELS = frozenset(
+    {"joy", "anger", "sadness", "fear", "surprise", "disgust", "neutral"}
+)
+
+
+def split_emotion_tag(line: str) -> tuple[str, str, int]:
+    """拆分「摘要 || 情绪 || 强度」。
+
+    格式不符时按无标注处理，返回 (原文本, "neutral", 0)。
+    """
+    parts = [p.strip() for p in re.split(r"[|｜]+", line)]
+    if len(parts) >= 3:
+        emotion = parts[-2].lower()
+        matched = re.search(r"\d+", parts[-1])
+        summary = "|".join(parts[:-2]).strip()
+        if emotion in _EMOTION_LABELS and matched and summary:
+            intensity = max(1, min(10, int(matched.group())))
+            return summary, emotion, intensity
+    return line, "neutral", 0
+
+
+def _filter_user_memories(text: str) -> list[str]:
+    """过滤掉没有用户指向的条目（如助手介绍的作品/百科知识）。"""
+    kept: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line.startswith(("- ", "* ")):
+            line = line[2:].strip()
+        elif line[:1].isdigit():
+            line = line.lstrip("0123456789.、) ").strip()
+        if not line or line == "无" or line.startswith("#"):
+            continue
+        if not any(tok in line for tok in _USER_MARKERS):
+            continue
+        kept.append(line)
+    return list(dict.fromkeys(kept))
+
 
 DEFAULT_SELF_MD = """# 番茄猫自我认知
 
@@ -245,6 +291,78 @@ class MemoryEngine:
             p.write_text(f"# {date}\n{entry}", encoding="utf-8")
         return p
 
+    # ── 整固（dream）支持 ───────────────────────────────────────
+
+    @property
+    def dream_state_path(self) -> Path:
+        return self.memory_dir / "dream_state.json"
+
+    def read_dream_state(self) -> dict[str, Any]:
+        if not self.dream_state_path.exists():
+            return {}
+        try:
+            data = json.loads(self.dream_state_path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def write_dream_state(self, **updates: Any) -> None:
+        state = self.read_dream_state()
+        state.update(updates)
+        self._atomic_write(
+            self.dream_state_path,
+            json.dumps(state, ensure_ascii=False, indent=2),
+        )
+
+    def get_recent_journal(self, days: int = 7, max_chars: int = 3000) -> str:
+        """取最近若干天的日记，作为整固时回看原始对话的素材。"""
+        chunks: list[str] = []
+        today = datetime.now().date()
+        for offset in range(max(days, 1)):
+            day = today - timedelta(days=offset)
+            path = self.journal_dir / f"{day.isoformat()}.md"
+            if not path.exists():
+                continue
+            text = path.read_text(encoding="utf-8").strip()
+            if text:
+                chunks.append(text)
+        if not chunks:
+            return ""
+        merged = "\n\n".join(reversed(chunks))
+        return merged[-max_chars:]
+
+    def count_journal_entries_since(self, since: datetime | None) -> int:
+        """统计 since 之后写入日记的对话条数，用作整固的第二道门槛。"""
+        if since is None:
+            since = datetime.now() - timedelta(hours=24)
+        count = 0
+        today = datetime.now().date()
+        # 只看最近 8 天，并与 since 取较晚者：长时间没整固时窗口不能停在
+        # since 之后的头几天，否则会用旧窗口统计导致门槛永远不满足
+        start = max(since.date(), today - timedelta(days=7))
+        day = start
+        while day <= today:
+            path = self.journal_dir / f"{day.isoformat()}.md"
+            if path.exists():
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    match = re.match(r"## (\d{2}:\d{2})", line.strip())
+                    if not match:
+                        continue
+                    entry_at = datetime.combine(
+                        day, datetime.strptime(match.group(1), "%H:%M").time()
+                    )
+                    if entry_at > since:
+                        count += 1
+            day += timedelta(days=1)
+        return count
+
+    def append_dream_log(self, text: str) -> None:
+        """追加整固记录，保留可审计的「这次动了什么」。"""
+        path = self.memory_dir / "DREAM_LOG.md"
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"\n## {stamp}\n{text.strip()}\n")
+
     # ── 向量记忆 ─────────────────────────────────────────────────
 
     async def add_memory(self, content: str, category: str = "general") -> str:
@@ -375,13 +493,26 @@ class MemoryEngine:
         Returns:
             提取到的记忆内容，如果没有则返回 None
         """
-        prompt = f"""请从以下对话中提取值得长期记住的关键信息。
+        prompt = f"""请只从「用户」的发言中提取值得长期记住的用户信息。
 
 规则：
-1. 只提取事实性信息（用户姓名、偏好、习惯、重要事件等）
-2. 忽略寒暄、闲聊、无意义内容
-3. 每条记忆一行，以 "- " 开头
-4. 如果没有值得记住的信息，直接回复"无"
+1. 只有用户本人明确说出的事实才能作为记忆依据；番茄猫的回复只作上下文参考，
+   不能作为记忆来源。番茄猫介绍的作品、剧情、知识、建议一律不得记录。
+2. 只记录用户自身的信息：身份/背景、稳定偏好、习惯、重要事件、长期目标。
+   公共知识（作品简介、百科内容、名词解释、客观描述）一律不记。
+3. 用户只是在提问、闲聊、或让你介绍作品，而没有表达自己的偏好或经历时，回复"无"。
+   例：用户说"给我介绍几部视觉小说" → 无
+   例：用户说"我喜欢《命运石之门》和《Clannad》" → 用户喜欢《命运石之门》《Clannad》
+4. 同一主题下的并列内容（一串作品、爱好、地名）必须合并成 1 条，
+   用顿号或分号串联，禁止拆成多条。
+5. 每条记忆一行，以 "- " 开头，必须是完整可独立理解的一句话，
+   主语应是「用户」（如"用户喜欢…""用户养了…"），不要只列作品名或名词。
+6. 一次最多输出 5 条，只保留最重要的。
+7. 如果没有值得记住的信息，直接回复"无"
+8. 每条记忆末尾追加情绪标注，格式为「摘要 || 情绪 || 强度」：
+   情绪只能取 joy / anger / sadness / fear / surprise / disgust / neutral，
+   强度为 1-10 的整数，数字越大情绪越强烈；没有明显情绪时用 neutral || 1。
+   例：- 用户喜欢《命运石之门》 || joy || 6
 
 对话：
 用户: {user_text[:500]}
@@ -401,9 +532,18 @@ class MemoryEngine:
             ):
                 return None
 
-            self.append_pending(result)
-            log.info(f"[memory] 提取记忆到 PENDING: {result[:60]}...")
-            return result
+            filtered = _filter_user_memories(result)
+            if not filtered:
+                log.debug("[memory] 提取结果均为公共知识或助手内容，已丢弃")
+                return None
+            # PENDING.md 只落摘要，情绪标注留给向量记忆层，避免污染长期画像
+            annotated = [f"- {item}" for item in filtered]
+            pending_text = "\n".join(
+                f"- {split_emotion_tag(item)[0]}" for item in filtered
+            )
+            self.append_pending(pending_text)
+            log.info(f"[memory] 提取记忆到 PENDING: {pending_text[:60]}...")
+            return "\n".join(annotated)
         except Exception as e:
             log.warning(f"[memory] 记忆提取失败: {e}")
             return None

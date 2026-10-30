@@ -3,6 +3,7 @@ import os
 import time
 import urllib.request
 import urllib.parse
+from datetime import date, datetime
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -59,9 +60,18 @@ def _parse_current(data: dict) -> dict | None:
 
 def _parse_forecast(data: dict) -> list[dict]:
     result = []
+    # wttr.in 的 weather[0] 按 UTC 日期返回，北京时间零点后会混进"昨天"，
+    # 这里以本地日期为基准过滤，并算出相对天数供文案标注今天/明天。
+    today = datetime.now().date()
     try:
-        for day in data.get("weather", [])[:3]:
-            date = day.get("date", "")
+        for day in data.get("weather", [])[:4]:
+            raw_date = day.get("date", "")
+            try:
+                day_date = date.fromisoformat(raw_date)
+            except ValueError:
+                continue
+            if day_date < today:
+                continue
             maxtemp = day.get("maxtempC", "")
             mintemp = day.get("mintempC", "")
             hourly = day.get("hourly", [])
@@ -70,7 +80,8 @@ def _parse_forecast(data: dict) -> list[dict]:
             lang_desc = midday.get("lang_zh-cn", [{}])[0].get("value", "")
             desc = lang_desc or weather_desc
             result.append({
-                "date": date,
+                "date": raw_date,
+                "offset": (day_date - today).days,
                 "desc": desc,
                 "temp_max": maxtemp,
                 "temp_min": mintemp,
@@ -111,9 +122,11 @@ def get_proactive_events() -> str:
 
     if forecast:
         forecasts = []
+        labels = {0: "今天", 1: "明天", 2: "后天"}
         for day in forecast[:2]:
+            label = labels.get(day["offset"], f"{day['offset']}天后")
             forecasts.append(
-                f"{day['date']}：{day['desc']}，{day['temp_min']}~{day['temp_max']}°C"
+                f"{label}（{day['date']}）：{day['desc']}，{day['temp_min']}~{day['temp_max']}°C"
             )
         if forecasts:
             content_parts.append("未来天气：" + "；".join(forecasts))

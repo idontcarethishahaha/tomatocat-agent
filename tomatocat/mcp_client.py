@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ class MCPServerConnection:
         self._read_task: asyncio.Task | None = None
         self._stderr_task: asyncio.Task | None = None
         self._stderr_log_level = logging.INFO
+        self._recent_stderr: deque[str] = deque(maxlen=8)
         self._lock = asyncio.Lock()
         self._initialized = False
 
@@ -97,12 +99,17 @@ class MCPServerConnection:
                 text = line.decode("utf-8", errors="replace").rstrip()
                 if text:
                     upper = text.upper()
-                    if "CRITICAL" in upper or "ERROR" in upper or text.startswith("Traceback"):
+                    if text[:1] in " \t" and self._stderr_log_level >= logging.WARNING:
+                        # 异常堆栈的缩进续行沿用上一行的级别
+                        pass
+                    elif "CRITICAL" in upper or "ERROR" in upper or text.startswith("Traceback"):
                         self._stderr_log_level = logging.ERROR
                     elif "WARNING" in upper or " WARN " in upper:
                         self._stderr_log_level = logging.WARNING
-                    elif " INFO " in upper or " DEBUG " in upper:
-                        self._stderr_log_level = logging.INFO
+                    else:
+                        # MCP server 自身的 INFO（Processing request of type 等）无价值，压到 DEBUG
+                        self._stderr_log_level = logging.DEBUG
+                    self._recent_stderr.append(text[:300])
                     log.log(self._stderr_log_level, "[mcp:%s] %s", self.name, text)
         except asyncio.CancelledError:
             pass
@@ -309,8 +316,9 @@ class MCPClient:
         try:
             return await server.call_tool(inner_name, arguments)
         except Exception as e:
-            log.error(f"[mcp] 调用工具 {tool_name} 失败: {e}")
-            return f"调用失败: {e}"
+            recent = " | ".join(server._recent_stderr)
+            log.error("[mcp] 调用工具 %s 失败: %s", tool_name, e)
+            return f"调用失败: {e}" + (f" (最近 stderr: {recent})" if recent else "")
 
     async def close(self) -> None:
         for name, server in list(self._servers.items()):

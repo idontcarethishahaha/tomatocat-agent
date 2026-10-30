@@ -41,6 +41,8 @@ mcp/**/ack_state.json
 mcp/**/last_fetch.json
 tomato_timer_state.json
 workspace-test/
+# 运行时工作目录（含本地配置、记忆、数据库与日志，不入库）
+workspace/
 .tomatocat.lock
 .pet-lock
 
@@ -53,3 +55,6 @@ startup/TomatoCat-Desktop.cmd
 记忆写入策略回答.md
 五层记忆架构设计理由.md
 上下文工程设计回答.md
+
+# 学习 demo（本地留档，不入库）
+demos/

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import mimetypes
 import re
@@ -40,6 +41,9 @@ except ImportError:
 _VL_MAX_FILE_BYTES = 20 * 1024 * 1024
 _VL_MAX_DATA_URI_BYTES = 8 * 1024 * 1024
 _VL_MAX_EDGE = 4096
+
+# 日记每侧（用户 / 回复）保留的字符数：日记只记浓缩摘要，不存全文
+_JOURNAL_MAX_CHARS = 200
 
 
 # These messages are unambiguously conversational and do not benefit from
@@ -106,6 +110,43 @@ def _tools_for_message(all_tools: list[dict[str, Any]], text: str, channel: str)
     # Unknown wording must retain capabilities; correctness takes precedence
     # over the small prompt saving from removing tool schemas.
     return all_tools
+
+
+# ── 工具懒加载（tool_search） ──────────────────────────────
+# 参考 akashic-agent 的 deferred 工具设计：常驻只注入少量工具，
+# 其余工具由模型通过 tool_search 按需解锁，解锁后同会话内一直可见。
+_TOOL_SEARCH_NAME = "tool_search"
+_DEFAULT_ALWAYS_ON = (
+    "memory_search",
+    "memory_add",
+    "memory_list",
+    "recall_memory",
+    "memorize",
+)
+
+
+def _tool_search_schema(deferred: list[str]) -> dict[str, Any]:
+    hint = "、".join(deferred)
+    return {
+        "type": "function",
+        "function": {
+            "name": _TOOL_SEARCH_NAME,
+            "description": (
+                "按需解锁工具。用关键词搜索，或用 select:工具名1,工具名2 精确加载；"
+                "解锁后同一会话内可直接调用。当前未加载的工具：" + (hint or "无")
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "关键词，或 select:read_file,shell 形式的精确选择",
+                    }
+                },
+                "required": ["query"],
+            },
+        },
+    }
 
 
 def _detect_image_mime_from_header(head: bytes) -> str | None:
@@ -255,6 +296,20 @@ def build_current_session_prompt(channel: str, chat_id: str) -> str:
     return f"\n\n## 当前会话\n渠道: {channel}\n会话 ID: {chat_id}"
 
 
+def resolve_session_chat_id(session_key: str, channel: str) -> str:
+    """从 session_key 还原可发送的 chat_id。
+
+    telegram:123 → 123；web:client:conv → client；scheduler:job → ""（没有真实目标）。
+    直接把 session_key 当 chat_id 传给定时任务，会生成 telegram:scheduler:xxx 这类无效目标。
+    """
+    head, _, rest = session_key.partition(":")
+    if head != channel or not rest:
+        return ""
+    if channel == "web":
+        return rest.split(":", 1)[0]
+    return rest
+
+
 def build_message_time_envelope(
     message_time: datetime,
     timezone_name: str = "Asia/Shanghai",
@@ -345,10 +400,85 @@ class TomatoCatAgent:
         self._tool_call_history: dict[str, list[dict[str, Any]]] = {}
         self._tool_loop_threshold = 3
         self._session_locks: dict[str, asyncio.Lock] = {}
+        # 懒加载模式下，每个会话已解锁的工具名
+        self._unlocked_tools: dict[str, set[str]] = {}
 
         # context_pressure: 上下文压力管理
         self._context_token_limit = 12000  # Token 上限阈值
         self._context_warning_threshold = 8000  # 警告阈值
+
+    def _lazy_tools_enabled(self) -> bool:
+        return bool(getattr(self.config.agent, "lazy_tool_loading", False))
+
+    def _always_on_tools(self) -> set[str]:
+        configured = getattr(self.config.agent, "always_on_tools", None)
+        return set(configured) if configured else set(_DEFAULT_ALWAYS_ON)
+
+    def _select_tools(self, session_key: str, all_tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """懒加载模式下，只返回常驻工具 + 已解锁工具 + tool_search。"""
+        if not self._lazy_tools_enabled():
+            return all_tools
+        allowed = self._always_on_tools() | self._unlocked_tools.get(session_key, set())
+        selected = [
+            tool for tool in all_tools
+            if tool.get("function", {}).get("name") in allowed
+        ]
+        deferred = sorted(
+            tool["function"]["name"]
+            for tool in all_tools
+            if tool.get("function", {}).get("name") not in allowed
+        )
+        if deferred:
+            selected.append(_tool_search_schema(deferred))
+        logger.debug(
+            "[agent] 懒加载注入 %d/%d 个工具（已解锁 %d）",
+            len(selected), len(all_tools), len(self._unlocked_tools.get(session_key, ())),
+        )
+        return selected
+
+    def _run_tool_search(self, session_key: str, arguments: dict[str, Any]) -> str:
+        """执行 tool_search：按关键词或 select: 精确解锁工具。"""
+        query = str(arguments.get("query") or "").strip()
+        if not query:
+            return '用法：tool_search(query="关键词") 或 tool_search(query="select:工具名1,工具名2")'
+
+        catalog = {
+            tool["function"]["name"]: tool["function"].get("description", "")
+            for tool in self.plugin_manager.get_all_tools()
+            if tool.get("function", {}).get("name") != _TOOL_SEARCH_NAME
+        }
+        unlocked = self._unlocked_tools.setdefault(session_key, set())
+
+        if query.lower().startswith("select:"):
+            requested = [
+                name.strip()
+                for name in re.split(r"[,，]", query[7:])
+                if name.strip()
+            ]
+            matched = [name for name in requested if name in catalog]
+            missing = [name for name in requested if name not in catalog]
+            unlocked.update(matched)
+            parts = []
+            if matched:
+                parts.append("已解锁：" + ", ".join(matched))
+            if missing:
+                parts.append("未找到：" + ", ".join(missing))
+            if not parts:
+                parts.append("select: 后面没有有效工具名")
+            return "；".join(parts) + "。解锁的工具现在可以直接调用。"
+
+        keywords = [k for k in re.split(r"[\s,，]+", query.lower()) if k]
+        hits = sorted(
+            name for name, desc in catalog.items()
+            if any(keyword in (name + " " + desc).lower() for keyword in keywords)
+        )[:12]
+        unlocked.update(hits)
+        if not hits:
+            return (
+                f"没有匹配“{query}”的工具。可用工具："
+                + ", ".join(sorted(catalog))
+            )
+        return "已解锁：" + ", ".join(hits) + "。现在可以直接调用它们。"
 
     def _check_tool_loop(self, session_key: str, tool_name: str, arguments: Any) -> tuple[bool, str]:
         """tool_loop_guard: 检测连续重复调用相同工具+参数
@@ -358,8 +488,11 @@ class TomatoCatAgent:
         """
         history = self._tool_call_history.setdefault(session_key, [])
 
-        # 记录本次调用
-        call_sig = {"tool": tool_name, "args": str(arguments)}
+        # 记录本次调用（排序后的 JSON 作为指纹，避免键序不同绕过判重）
+        call_sig = {
+            "tool": tool_name,
+            "args": json.dumps(arguments, ensure_ascii=False, sort_keys=True),
+        }
         history.append(call_sig)
 
         # 只保留最近 10 次调用
@@ -388,6 +521,16 @@ class TomatoCatAgent:
         Returns:
             (是否允许执行, 拒绝原因)
         """
+        blocked_risks = getattr(self.config.agent, "blocked_tool_risks", None) or []
+        if blocked_risks:
+            get_tool = getattr(self.plugin_manager, "get_tool", None)
+            tool_info = get_tool(tool_name) if get_tool else None
+            if tool_info is not None and tool_info.risk in blocked_risks:
+                return False, (
+                    f"工具 '{tool_name}' 的风险等级为 {tool_info.risk}，"
+                    "已被配置禁用（agent.blocked_tool_risks）。"
+                )
+
         if tool_name != "shell":
             return True, ""
 
@@ -473,6 +616,7 @@ class TomatoCatAgent:
         message_time: datetime | None = None,
         on_delta: StreamDeltaFn | None = None,
         media_paths: list[str] | None = None,
+        chat_id: str = "",
     ) -> dict[str, Any]:
         """Serialize each session and roll back partial history on cancellation."""
         lock = self._session_locks.setdefault(session_key, asyncio.Lock())
@@ -481,13 +625,14 @@ class TomatoCatAgent:
             messages_before_turn = list(session.messages)
             tool_history_before_turn = list(self._tool_call_history.get(session_key, []))
             try:
-                return await self._handle_message_impl(
+                result = await self._handle_message_impl(
                     session_key=session_key,
                     text=text,
                     channel=channel,
                     message_time=message_time,
                     on_delta=on_delta,
                     media_paths=media_paths,
+                    chat_id=chat_id,
                 )
             except asyncio.CancelledError:
                 session.messages = messages_before_turn
@@ -497,6 +642,20 @@ class TomatoCatAgent:
                     self._tool_call_history.pop(session_key, None)
                 logger.info("[agent] 回合已取消，会话已回滚: %s", session_key)
                 raise
+            except Exception:
+                # 失败回合按“未发生”处理：回滚会话与守卫历史，
+                # 避免留下只有 user、没有 assistant 的半截历史。
+                session.messages = messages_before_turn
+                if tool_history_before_turn:
+                    self._tool_call_history[session_key] = tool_history_before_turn
+                else:
+                    self._tool_call_history.pop(session_key, None)
+                logger.exception("[agent] 回合失败，会话已回滚: %s", session_key)
+                raise
+            else:
+                # 守卫历史按“回合”生效，成功后清空，避免跨回合误判循环。
+                self._tool_call_history.pop(session_key, None)
+                return result
 
     async def _handle_message_impl(
         self,
@@ -506,6 +665,7 @@ class TomatoCatAgent:
         message_time: datetime | None = None,
         on_delta: StreamDeltaFn | None = None,
         media_paths: list[str] | None = None,
+        chat_id: str = "",
     ) -> dict[str, Any]:
         """处理用户消息，返回最终回复
 
@@ -525,7 +685,12 @@ class TomatoCatAgent:
         if message_time is None:
             message_time = datetime.now(_tz_utc.utc)
 
-        chat_id = session_key.split(":")[-1] if ":" in session_key else session_key
+        # 优先用调用方传入的真实目标；否则从 session_key 还原（scheduler 会话没有真实目标）
+        chat_id = (
+            chat_id
+            or resolve_session_chat_id(session_key, channel)
+            or (session_key.split(":")[-1] if ":" in session_key else session_key)
+        )
 
         before_turn_ctx = BeforeTurnCtx(
             session_key=session_key,
@@ -589,7 +754,7 @@ class TomatoCatAgent:
                         )
                 except Exception as e:
                     logger.warning("[agent] 本回合技能路由失败: %s", e)
-            system_prompt += build_current_session_prompt(channel=channel, chat_id=session_key)
+            system_prompt += build_current_session_prompt(channel=channel, chat_id=chat_id)
             session.messages.insert(0, _system_message(system_prompt))
 
         # turn_id 必须在记忆检索之前设置，被动 RAG 事件才能关联到本轮
@@ -663,7 +828,7 @@ class TomatoCatAgent:
         final_response = ""
         final_thinking = ""
         all_tool_calls: list[dict[str, Any]] = []
-        tools = _tools_for_message(self.plugin_manager.get_all_tools(), text, channel)
+        all_tools = _tools_for_message(self.plugin_manager.get_all_tools(), text, channel)
         tools_used_so_far: list[str] = []
         partial_reply = ""
 
@@ -726,13 +891,15 @@ class TomatoCatAgent:
                 final_response = before_step_ctx.early_stop_reply
                 break
 
-            step_tools = tools
+            # 懒加载模式下每轮重新计算可见工具，本轮新解锁的工具下一轮即可见
+            step_tools = self._select_tools(session_key, all_tools)
             if before_step_ctx.visible_tool_names is not None:
                 visible = before_step_ctx.visible_tool_names
                 step_tools = [
-                    tool for tool in tools
+                    tool for tool in step_tools
                     if tool.get("function", {}).get("name") in visible
                 ]
+            step_tool_names = {tool.get("function", {}).get("name") for tool in step_tools}
 
             async def _delta(delta: dict[str, str]) -> None:
                 if on_delta:
@@ -795,6 +962,29 @@ class TomatoCatAgent:
 
                 stop_after_step = False
                 for tool_index, tc in enumerate(response.tool_calls):
+                    # 参数解析失败时不要拿空参数去执行工具，
+                    # 否则可能用默认值触发错误动作。回填明确错误让模型重试。
+                    if getattr(tc, "arguments_error", None):
+                        result = (
+                            "[tool_arguments_invalid] 参数解析失败，本调用未执行："
+                            f"{tc.arguments_error}。请修正参数后重试。"
+                        )
+                        session.add_tool_result(tc.id, tc.name, result)
+                        tool_call_records.append({
+                            "name": tc.name,
+                            "args": _format_arguments(tc.arguments),
+                            "result": result,
+                            "result_preview": result[:200],
+                            "status": "error",
+                        })
+                        all_tool_calls.append({
+                            "name": tc.name,
+                            "args": "（参数解析失败）",
+                            "status": "error",
+                            "result_preview": result[:200],
+                        })
+                        continue
+
                     # tool_loop_guard: 检测工具循环
                     loop_detected, loop_msg = self._check_tool_loop(session_key, tc.name, tc.arguments)
                     if loop_detected:
@@ -841,10 +1031,19 @@ class TomatoCatAgent:
                     if on_delta:
                         await on_delta(channel, session_key, "tool_call_start", tool_info)
 
-                    logger.info("[agent] 调用工具: %s(%s)", tc.name, tc.arguments)
-                    result = await self.plugin_manager.execute_tool(
-                        tc.name, tc.arguments, session_key=session_key, channel=channel
-                    )
+                    if self._lazy_tools_enabled() and tc.name == _TOOL_SEARCH_NAME:
+                        result = self._run_tool_search(session_key, tc.arguments)
+                    elif self._lazy_tools_enabled() and tc.name not in step_tool_names:
+                        # 未解锁的工具不执行，先引导模型去 tool_search
+                        result = (
+                            f"[tool_not_loaded] 工具 '{tc.name}' 尚未加载。"
+                            f'请先调用 tool_search(query="select:{tc.name}") 解锁后再调用。'
+                        )
+                    else:
+                        logger.info("[agent] 调用工具: %s(%s)", tc.name, tc.arguments)
+                        result = await self.plugin_manager.execute_tool(
+                            tc.name, tc.arguments, session_key=session_key, channel=channel
+                        )
                     logger.info("[agent] 工具结果: %s", result[:200] if result else "(空)")
 
                     tool_info["status"] = "done"
@@ -893,6 +1092,9 @@ class TomatoCatAgent:
 
         if not final_response:
             final_response = "喵... 番茄猫卡住了，请再说一次？(・_・;)"
+            # 迭代耗尽时历史通常停在 tool 消息上，必须补一条 assistant
+            # 收尾，否则会话无法正常闭环（部分模型/网关会拒绝或行为异常）。
+            session.add_assistant_message(final_response)
 
         after_reasoning_ctx = AfterReasoningCtx(
             session_key=session_key,
@@ -919,7 +1121,9 @@ class TomatoCatAgent:
 
         if self.memory and final_response:
             try:
-                self.memory.add_journal_entry(f"用户: {text[:100]}\n番茄猫: {final_response[:100]}")
+                self.memory.add_journal_entry(
+                    f"用户: {self._journal_text(text)}\n番茄猫: {self._journal_text(final_response)}"
+                )
             except Exception:
                 pass
 
@@ -929,6 +1133,7 @@ class TomatoCatAgent:
                 session_key=session_key,
                 channel=channel,
                 chat_id=chat_id,
+                has_media=bool(media_paths),
             ))
 
         after_turn_ctx = AfterTurnCtx(
@@ -973,6 +1178,14 @@ class TomatoCatAgent:
             "tool_calls": all_tool_calls,
         }
 
+    @staticmethod
+    def _journal_text(value: str) -> str:
+        """把单轮内容压成一行摘要：折叠换行与多余空白，超长时截断并加省略号。"""
+        text = re.sub(r"\s+", " ", (value or "")).strip()
+        if len(text) <= _JOURNAL_MAX_CHARS:
+            return text
+        return text[:_JOURNAL_MAX_CHARS].rstrip() + "…"
+
     async def _post_conversation_memory(
         self,
         user_text: str,
@@ -981,8 +1194,20 @@ class TomatoCatAgent:
         session_key: str = "",
         channel: str = "",
         chat_id: str = "",
+        has_media: bool = False,
     ) -> None:
         if not self.memory:
+            return
+
+        # 带图片的回合往往是"看图说话"，内容是对画面的描述而非用户事实，
+        # 提取进长期记忆只会污染检索，直接跳过。
+        if has_media:
+            logger.debug("[memory] 含图片的回合跳过记忆提取 session=%s", session_key)
+            return
+
+        # 定时任务触发的是系统内部回合（内容多为提醒语），不是用户表达，写进长期记忆会污染检索
+        if session_key.startswith("scheduler:"):
+            logger.debug("[memory] 定时任务回合跳过记忆提取 session=%s", session_key)
             return
 
         try:

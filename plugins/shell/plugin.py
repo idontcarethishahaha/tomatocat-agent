@@ -38,6 +38,19 @@ _MAX_OUTPUT = 30_000  # 字符
 _BG_TTL_S = 4 * 3600  # 后台任务最长存活 4 小时
 _IS_WINDOWS = os.name == "nt"
 
+
+def _decode_output(data: bytes) -> str:
+    """解码命令输出：Windows 中文控制台默认 GBK，不能一律按 UTF-8 解。"""
+    if not data:
+        return ""
+    for encoding in ("utf-8", "gbk"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
 # 禁止命令黑名单
 _BANNED_COMMANDS = frozenset(
     {
@@ -197,7 +210,7 @@ class ShellPlugin(Plugin):
 
         # 读取日志文件
         try:
-            output = task.log_path.read_text(encoding="utf-8", errors="replace")
+            output = _decode_output(task.log_path.read_bytes())
         except Exception as e:
             return f"读取任务日志失败：{e}"
 
@@ -280,8 +293,8 @@ class ShellPlugin(Plugin):
             }, ensure_ascii=False)
 
         duration = round(time.monotonic() - start, 1)
-        output = (stdout or b"").decode("utf-8", errors="replace")
-        errout = (stderr or b"").decode("utf-8", errors="replace")
+        output = _decode_output(stdout or b"")
+        errout = _decode_output(stderr or b"")
         combined = output
         if errout:
             combined += ("\n" if combined else "") + errout

@@ -24,6 +24,10 @@ class MemoryConfig:
     enabled: bool = True
     memory_window: int = 40
     vector_enabled: bool = True
+    # 每晚记忆整固（dream）：拉齐 MEMORY.md 与向量库里重复/冲突/过期的记忆
+    dream_enabled: bool = True
+    dream_interval_hours: int = 24
+    dream_min_turns: int = 5
 
 
 @dataclass
@@ -48,10 +52,18 @@ class QQChannelConfig:
 
 
 @dataclass
+class WebChannelConfig:
+    enabled: bool = False
+    host: str = "127.0.0.1"
+    port: int = 8080
+
+
+@dataclass
 class ChannelsConfig:
     cli: CLIChannelConfig = field(default_factory=CLIChannelConfig)
     telegram: TelegramChannelConfig = field(default_factory=TelegramChannelConfig)
     qq: QQChannelConfig = field(default_factory=QQChannelConfig)
+    web: WebChannelConfig = field(default_factory=WebChannelConfig)
 
 
 @dataclass
@@ -59,6 +71,12 @@ class AgentConfig:
     system_prompt: str = ""
     max_tokens: int = 8192
     max_iterations: int = 20
+    tool_timeout_seconds: int = 60
+    # 按风险等级禁用工具（如 ["read-write"] 表示只允许只读工具）
+    blocked_tool_risks: list[str] = field(default_factory=list)
+    # 工具懒加载：只注入常驻工具 + tool_search，其余工具按需解锁
+    lazy_tool_loading: bool = False
+    always_on_tools: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -79,6 +97,23 @@ class ProactiveConfig:
     profile: str = "daily"
     poll_interval_seconds: int = 300
     target: ProactiveTargetConfig = field(default_factory=ProactiveTargetConfig)
+    targets: list[ProactiveTargetConfig] = field(default_factory=list)
+
+    def all_targets(self) -> list[ProactiveTargetConfig]:
+        """合并 [[proactive.targets]] 与旧的 [proactive.target] 单目标写法。"""
+        seen: set[tuple[str, str]] = set()
+        merged: list[ProactiveTargetConfig] = []
+        for item in list(self.targets) + [self.target]:
+            channel = (item.channel or "").strip()
+            chat_id = (item.chat_id or "").strip()
+            if not channel or not chat_id:
+                continue
+            key = (channel, chat_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(ProactiveTargetConfig(channel=channel, chat_id=chat_id))
+        return merged
 
 
 @dataclass
@@ -93,6 +128,24 @@ class SchedulerConfig:
     timezone: str = "Asia/Shanghai"
     default_channel: str = ""
     default_chat_id: str = ""
+    # 定时任务额外扇出目标：每个任务执行后除自身目标外，还会发到这些目标
+    targets: list[ProactiveTargetConfig] = field(default_factory=list)
+
+    def fanout_targets(self) -> list[tuple[str, str]]:
+        """返回去重后的额外推送目标 [(channel, chat_id), ...]。"""
+        seen: set[tuple[str, str]] = set()
+        result: list[tuple[str, str]] = []
+        for item in self.targets:
+            channel = (item.channel or "").strip()
+            chat_id = (item.chat_id or "").strip()
+            if not channel or not chat_id:
+                continue
+            key = (channel, chat_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(key)
+        return result
 
 
 @dataclass
@@ -130,13 +183,17 @@ class Config:
             errors.append("channels.telegram.token is required when Telegram is enabled")
         if self.channels.qq.enabled and not self.channels.qq.bot_uin:
             errors.append("channels.qq.bot_uin is required when QQ is enabled")
+        # 0 表示由系统动态分配端口（桌面客户端用），启动后从 server 实例读取真实端口
+        if self.channels.web.enabled and not (0 <= self.channels.web.port <= 65535):
+            errors.append("channels.web.port must be between 0 and 65535")
         if self.memory.memory_window < 1:
             errors.append("memory.memory_window must be greater than zero")
         if not (1 <= self.server.port <= 65535):
             errors.append("server.port must be between 1 and 65535")
-        if self.proactive.enabled:
-            if not self.proactive.target.channel or not self.proactive.target.chat_id:
-                errors.append("proactive.target.channel and chat_id are required when proactive is enabled")
+        if self.proactive.enabled and not self.proactive.all_targets():
+            errors.append(
+                "proactive 至少需要一个有效目标（[[proactive.targets]] 的 channel + chat_id）"
+            )
         return errors
 
     def validate_or_raise(self) -> None:
@@ -193,6 +250,18 @@ class Config:
                 system_prompt=agent_data.get("system_prompt", ""),
                 max_tokens=agent_data.get("max_tokens", 8192),
                 max_iterations=agent_data.get("max_iterations", 20),
+                tool_timeout_seconds=agent_data.get("tool_timeout_seconds", 60),
+                blocked_tool_risks=(
+                    agent_data.get("blocked_tool_risks", [])
+                    if isinstance(agent_data.get("blocked_tool_risks", []), list)
+                    else []
+                ),
+                lazy_tool_loading=bool(agent_data.get("lazy_tool_loading", False)),
+                always_on_tools=(
+                    agent_data.get("always_on_tools", [])
+                    if isinstance(agent_data.get("always_on_tools", []), list)
+                    else []
+                ),
             ),
             channels=ChannelsConfig(
                 cli=CLIChannelConfig(
@@ -210,11 +279,19 @@ class Config:
                     allow_from=channels_data.get("qq", {}).get("allow_from", []),
                     groups=channels_data.get("qq", {}).get("groups", []),
                 ),
+                web=WebChannelConfig(
+                    enabled=channels_data.get("web", {}).get("enabled", False),
+                    host=channels_data.get("web", {}).get("host", "127.0.0.1"),
+                    port=channels_data.get("web", {}).get("port", 8080),
+                ),
             ),
             memory=MemoryConfig(
                 enabled=memory_data.get("enabled", True),
                 memory_window=memory_data.get("memory_window", 40),
                 vector_enabled=memory_data.get("vector_enabled", True),
+                dream_enabled=memory_data.get("dream_enabled", True),
+                dream_interval_hours=memory_data.get("dream_interval_hours", 24),
+                dream_min_turns=memory_data.get("dream_min_turns", 5),
             ),
             mcp=MCPConfig(
                 enabled=mcp_data.get("enabled", False),
@@ -224,6 +301,14 @@ class Config:
                 enabled=proactive_data.get("enabled", False),
                 profile=proactive_data.get("profile", "daily"),
                 poll_interval_seconds=proactive_data.get("poll_interval_seconds", 300),
+                targets=[
+                    ProactiveTargetConfig(
+                        channel=str(item.get("channel", "")),
+                        chat_id=str(item.get("chat_id", "")),
+                    )
+                    for item in (proactive_data.get("targets") or [])
+                    if isinstance(item, dict)
+                ],
                 target=ProactiveTargetConfig(
                     channel=proactive_data.get("target", {}).get("channel", "telegram"),
                     chat_id=proactive_data.get("target", {}).get("chat_id", ""),
@@ -238,6 +323,14 @@ class Config:
                 timezone=scheduler_data.get("timezone", "Asia/Shanghai"),
                 default_channel=scheduler_data.get("default_channel", ""),
                 default_chat_id=scheduler_data.get("default_chat_id", ""),
+                targets=[
+                    ProactiveTargetConfig(
+                        channel=str(item.get("channel", "")),
+                        chat_id=str(item.get("chat_id", "")),
+                    )
+                    for item in (scheduler_data.get("targets") or [])
+                    if isinstance(item, dict)
+                ],
             ),
             server=ServerConfig(
                 port=server_data.get("port", 2238),

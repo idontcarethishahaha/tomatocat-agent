@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import inspect
 import re
+import types
+import typing
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -73,6 +75,57 @@ def _extract_description(docstring: str) -> str:
     return ""
 
 
+def _type_name(annotation: Any) -> str:
+    """把注解还原成 _PY_TO_JSON 能识别的类型名。
+
+    ``from __future__ import annotations`` 会把注解变成字符串（如
+    ``"int"``、``"int | None"``、``"Optional[int]"``），直接取
+    ``__name__`` 会全部退化成 string，导致 schema 类型失真。
+    """
+    if annotation is inspect.Parameter.empty:
+        return "string"
+
+    if isinstance(annotation, str):
+        raw = annotation.strip()
+        if raw.startswith("Optional[") and raw.endswith("]"):
+            raw = raw[len("Optional["):-1].strip()
+        for part in raw.split("|"):
+            candidate = part.strip()
+            if candidate and candidate not in ("None", "NoneType"):
+                raw = candidate
+                break
+        lowered = raw.lower()
+        if lowered.startswith(("list", "tuple", "set", "frozenset")):
+            return "list"
+        if lowered.startswith(("dict", "mapping")):
+            return "dict"
+        return raw
+
+    # 非字符串注解（未启用 future annotations 时）
+    origin = typing.get_origin(annotation)
+    if origin is typing.Union or origin is getattr(types, "UnionType", None):
+        inner = [a for a in typing.get_args(annotation) if a is not type(None)]
+        if len(inner) == 1:
+            return _type_name(inner[0])
+    if origin in (list, set, tuple, frozenset):
+        return "list"
+    if origin is dict:
+        return "dict"
+
+    # 注意 bool 是 int 的子类，必须先判断，否则会被当成 integer。
+    for py_type, name in (
+        (bool, "bool"),
+        (int, "int"),
+        (float, "float"),
+        (str, "str"),
+        (dict, "dict"),
+        (list, "list"),
+    ):
+        if annotation is py_type:
+            return name
+    return getattr(annotation, "__name__", "string")
+
+
 def _derive_params_schema(func: Callable[..., Any]) -> dict[str, Any]:
     """从函数签名推导 JSON Schema"""
     sig = inspect.signature(func)
@@ -87,7 +140,7 @@ def _derive_params_schema(func: Callable[..., Any]) -> dict[str, Any]:
             continue
 
         ann = param.annotation
-        type_name = getattr(ann, "__name__", "string")
+        type_name = _type_name(ann)
         json_type = _PY_TO_JSON.get(type_name, "string")
 
         prop: dict[str, Any] = {"type": json_type}

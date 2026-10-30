@@ -16,12 +16,14 @@ metadata: {"skill": {"parent": "Dev/tomatoCatDev", "triggers": ["插件", "plugi
 tomatocat/plugins/
 ├─ base.py                 # Plugin、PluginContext、生命周期接口
 ├─ decorators.py           # @tool、ToolInfo、JSON Schema
-└─ manager.py              # 扫描、加载、注册、执行、MCP 适配
+├─ manager.py              # 扫描、加载、注册、执行、MCP 适配
+└─ default_memory/         # 默认记忆引擎装配（细节见 memory 模块）
 tomatocat/bus/__init__.py  # EventBus、事件类型、observe 队列
-plugins/
-├─ accounting/ study_plan/ scheduler/ memory2/
+plugins/                   # 16 个能力插件（目录名即 plugin_id）
+├─ accounting/ study_plan/ scheduler/ memory2/ memory/
 ├─ filesystem/ shell/ shell_safety/
 ├─ web_search/ web_fetch/ spawn/ tool_loop_guard/
+├─ context_pressure/       # 工具步骤/回合的上下文压力检查
 └─ observe/ pixel_cat/ status_commands/
 ```
 

@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f7f5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="番茄猫">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/favicon.ico">
+<title>番茄猫</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; overflow: hidden; color: #1f2328;
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #ffffff;
+  }
+  button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+  input, textarea { font: inherit; color: inherit; }
+
+  :root {
+    --chat-bg: #dfe9d5;
+    --bubble-in: #ffffff;
+    --bubble-out: #dff5cc;
+    --tg-blue: #3390ec;
+    --muted: #8a99a8;
+    --ink: #1f2328;
+  }
+
+  /* ── 侧边栏 ─────────────────────────────────────────── */
+  .sidebar {
+    width: 252px; flex: 0 0 252px; display: flex; flex-direction: column;
+    background: #f7f7f5; border-right: 1px solid #ececea; padding: 14px 10px 10px;
+    overflow: hidden; transition: width .22s ease, flex-basis .22s ease,
+      padding .22s ease, opacity .18s ease;
+  }
+  body.sidebar-collapsed .sidebar {
+    width: 0; flex-basis: 0; padding-left: 0; padding-right: 0; opacity: 0;
+    border-right-color: transparent;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 14px; }
+  .brand img { width: 26px; height: 26px; border-radius: 8px; }
+  .brand b { font-size: 15px; letter-spacing: .3px; }
+  .new-chat {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
+    background: #ffffff; border: 1px solid #e6e6e2; font-size: 14px;
+    color: #2c2c28; transition: background .15s, box-shadow .15s;
+  }
+  .new-chat:hover { background: #fdfdfc; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+  .new-chat svg { width: 16px; height: 16px; }
+  .conv-list { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+  .conv {
+    display: flex; align-items: center; gap: 6px; padding: 9px 10px;
+    border-radius: 10px; font-size: 14px; color: #3a3a35; cursor: pointer;
+    transition: background .12s;
+  }
+  .conv:hover { background: #efefec; }
+  .conv.active { background: #e9e9e5; color: #1f2328; }
+  .conv-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv-actions { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+  .conv:hover .conv-actions, .conv.active .conv-actions { opacity: 1; }
+  .conv-actions button {
+    width: 20px; height: 20px; display: grid; place-items: center;
+    border-radius: 6px; color: #9a9a92; font-size: 13px; line-height: 1;
+  }
+  .conv-actions button:hover { background: #dededa; color: #55554f; }
+  .conv-actions .del { font-size: 16px; }
+  .conv-actions .del:hover { color: #d0483a; }
+  .conv-rename-input {
+    flex: 1; min-width: 0; border: 1px solid #d8d8d2; border-radius: 7px;
+    padding: 2px 6px; font-size: 13px; background: #fff; outline: none;
+  }
+  .conv-unread { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #e2543a; }
+  .empty-list { padding: 10px; font-size: 13px; color: #a0a09a; }
+  .side-foot { border-top: 1px solid #ececea; padding-top: 10px; margin-top: 6px; }
+  .notify-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; font-size: 13px; color: #55554f; }
+  .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #d8d8d3; border-radius: 22px; transition: background .18s; }
+  .slider::before {
+    content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px;
+    background: #fff; border-radius: 50%; transition: transform .18s; box-shadow: 0 1px 3px rgba(0,0,0,.2);
+  }
+  .switch input:checked + .slider { background: #e2543a; }
+  .switch input:checked + .slider::before { transform: translateX(16px); }
+  .conn { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; color: #9a9a92; }
+  .conn .dot { width: 6px; height: 6px; border-radius: 50%; background: #b9b9b2; }
+  .conn.on .dot { background: #4f9a56; }
+
+  /* ── 主区域 ─────────────────────────────────────────── */
+  .main { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; background: #fff; }
+  .topbar {
+    height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 6px;
+    padding: 0 20px 0 10px; border-bottom: 1px solid #f1f1ee;
+  }
+  .topbar .title { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .topbar .t-name {
+    font-size: 14.5px; font-weight: 600; color: #1f2328; line-height: 1.25;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .topbar .t-sub { font-size: 11.5px; color: #8a99a8; line-height: 1.3; }
+  .topbar-btn {
+    width: 32px; height: 32px; flex: 0 0 32px; border-radius: 8px;
+    display: grid; place-items: center; color: #8a8a80; transition: background .12s;
+  }
+  .topbar-btn:hover { background: #f3f3f0; color: #55554f; }
+  .topbar-btn svg { width: 18px; height: 18px; }
+
+  /* ── 聊天区（Telegram 风格：涂鸦底 + 气泡） ──────────── */
+  .chat {
+    flex: 1; overflow-y: auto; min-height: 0; padding: 18px 22px 10px;
+    background-color: var(--chat-bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='380' height='380' viewBox='0 0 380 380'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(58 66)'%3E%3Cellipse cx='0' cy='10' rx='15' ry='12'/%3E%3Cellipse cx='-16' cy='-12' rx='5.5' ry='7'/%3E%3Cellipse cx='-5' cy='-19' rx='5.5' ry='7.5'/%3E%3Cellipse cx='8' cy='-19' rx='5.5' ry='7.5'/%3E%3Cellipse cx='18' cy='-12' rx='5.5' ry='7'/%3E%3C/g%3E%3Cpath d='M252 96c-9-15-31-11-31 5 0 13 17 23 31 33 14-10 31-20 31-33 0-16-22-20-31-5z'/%3E%3Cpath d='M144 176l7 14 15 2-11 11 3 15-14-7-14 7 3-15-11-11 15-2z'/%3E%3Cg transform='translate(312 268)'%3E%3Cellipse cx='0' cy='0' rx='22' ry='13'/%3E%3Cpath d='M-20 0l-18-11v22z'/%3E%3Ccircle cx='10' cy='-2' r='1.6' fill='%23ffffff' stroke='none'/%3E%3C/g%3E%3Cg transform='translate(78 296)'%3E%3Ccircle cx='0' cy='0' r='18'/%3E%3Cpath d='M-16-8c8 12 16 12 24 4M-4-17c2 12 10 16 18 12'/%3E%3C/g%3E%3Cg transform='translate(214 340)'%3E%3Cpath d='M0 16V-2'/%3E%3Cpath d='M0-2c-10-2-16-8-18-16 10 1 16 6 18 16zM0-2c10-2 16-8 18-16-10 1-16 6-18 16z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    background-size: 380px 380px;
+  }
+  .chat-inner {
+    max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px;
+    transition: max-width .22s ease, gap .22s ease;
+  }
+  /* 侧边栏收起后内容区变宽，留白与气泡间距同步加大 */
+  body.sidebar-collapsed .chat { padding-left: 34px; padding-right: 34px; }
+  body.sidebar-collapsed .chat-inner { max-width: 920px; gap: 30px; }
+
+  /* 回到底部浮钮（Telegram 风格：圆形白底 + 下箭头，滚动离开底部才出现） */
+  .jump-bottom {
+    position: absolute; right: 24px; bottom: 124px; z-index: 5;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: #fff; color: #6b6b64; display: grid; place-items: center;
+    box-shadow: 0 3px 12px rgba(0,0,0,.16);
+    opacity: 0; transform: translateY(6px) scale(.9); pointer-events: none;
+    transition: opacity .16s ease, transform .16s ease, background .12s;
+  }
+  .jump-bottom.show { opacity: 1; transform: none; pointer-events: auto; }
+  .jump-bottom:hover { background: #f6f6f3; }
+  .jump-bottom svg { width: 20px; height: 20px; }
+
+  /* 日期分隔（今天 / 昨天 / 10月28日） */
+  .day-sep {
+    align-self: center; margin: 6px 0;
+    background: rgba(35, 52, 40, .38); color: #fff;
+    font-size: 12px; line-height: 1; padding: 6px 12px; border-radius: 14px;
+    backdrop-filter: blur(2px); user-select: none;
+  }
+
+  .row { display: flex; gap: 9px; align-items: flex-end; }
+  .row.user { justify-content: flex-end; }
+  .row.bot { align-items: flex-start; }
+  .avatar {
+    width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; overflow: hidden;
+    margin-top: 2px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.12);
+  }
+  .avatar img { width: 100%; height: 100%; display: block; }
+  .stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; max-width: 100%; }
+  .row.bot .stack { flex: 1 1 auto; }
+  .row.bot .bubble { min-width: 96px; }
+
+  .bubble {
+    position: relative; background: var(--bubble-in); border-radius: 12px;
+    padding: 6px 11px 20px; max-width: min(560px, 78%);
+    word-break: break-word; font-size: 15px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.09);
+  }
+  .row.user .bubble { background: var(--bubble-out); border-bottom-right-radius: 4px; }
+  .row.bot .bubble { border-top-left-radius: 4px; }
+  .msg-text { white-space: pre-wrap; line-height: 1.55; min-height: 1.2em; }
+  .meta {
+    position: absolute; right: 9px; bottom: 4px; display: flex; align-items: center; gap: 4px;
+    font-size: 11px; color: #93a48d; user-select: none; white-space: nowrap;
+  }
+  .row.user .meta { color: #71a06a; }
+  .meta .tick { color: #4fb163; font-size: 11px; letter-spacing: -3px; padding-right: 3px; }
+  .badge {
+    align-self: flex-start; font-size: 11px; color: #b3573f; background: #fdefe9;
+    border-radius: 6px; padding: 1px 6px;
+  }
+
+  /* 思考过程 / 工具调用卡片（Telegram 参考样式） */
+  .card {
+    position: relative; background: #fff; border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08); padding-bottom: 18px;
+    max-width: min(560px, 86%);
+  }
+  .card.think {
+    width: 100%;
+    background: linear-gradient(180deg, #f7fbff 0%, #ffffff 62%);
+    border-left: 3px solid var(--tg-blue);
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 7px; width: 100%;
+    padding: 9px 12px 7px 12px; text-align: left;
+  }
+  .card-head .ico { width: 15px; height: 15px; color: #8a99a8; flex: 0 0 15px; }
+  .card-title { flex: 1; font-size: 13px; font-weight: 600; color: #5c6b78; }
+  .card.think .card-title { color: #3d6b93; letter-spacing: .3px; }
+  .card.think.live .card-title::before {
+    content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--tg-blue); margin-right: 6px; vertical-align: 1px;
+    animation: thinkPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes thinkPulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+  .card-head .quote { color: var(--tg-blue); font-size: 15px; line-height: 1; opacity: .7; }
+  .card-head .chev {
+    width: 15px; height: 15px; color: #9aa8b6; transition: transform .16s;
+  }
+  .card.open .card-head .chev { transform: rotate(90deg); }
+  .card-body {
+    margin: 0 12px;
+    padding: 7px 0 2px;
+    border-top: 1px solid rgba(51, 144, 236, .13);
+    font-size: 13px; line-height: 1.62; color: #54626f;
+    white-space: pre-wrap; word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card.open .card-body {
+    display: block; overflow: visible; max-height: 300px; overflow-y: auto; padding-right: 4px;
+  }
+  .card.open .card-body::-webkit-scrollbar { width: 5px; }
+  .card.open .card-body::-webkit-scrollbar-thumb {
+    background: rgba(51, 144, 236, .28); border-radius: 3px;
+  }
+  /* 思考刚开始、还没有内容时，不显示空的分隔线 */
+  .card-body:empty { display: none; }
+  .card.tools { width: 100%; padding: 6px 10px 18px; }
+  .card .copy {
+    position: absolute; top: 6px; right: 8px; font-size: 11.5px;
+    color: var(--tg-blue); background: #eaf3fd; border-radius: 6px; padding: 2px 7px;
+  }
+  .card .copy:hover { background: #dbeafc; }
+  .card-label { font-size: 12.5px; color: #8a99a8; padding: 2px 2px 4px; }
+  .card.tools .card-label { padding-right: 56px; }
+  .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 3px 2px; font-size: 14px; color: #2f3a44; }
+  .tool-row.has-result { cursor: pointer; }
+  .tool-row svg { width: 15px; height: 15px; color: #5c6b78; flex: 0 0 15px; }
+  .tool-row .tool-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool-row .state { margin-left: auto; font-size: 13px; color: #9aa8b6; }
+  .tool-row.ok .state { color: #41b04a; }
+  .tool-row.failed .state { color: #d9534f; }
+  .tool-result {
+    display: none;
+    flex-basis: 100%;
+    margin: 2px 0 3px 21px;
+    padding: 6px 8px;
+    background: rgba(240, 244, 248, .75);
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #5c6b78;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .tool-row.expanded .tool-result { display: block; }
+  .card-foot { font-size: 12.5px; color: #8a99a8; padding: 5px 2px 0; }
+
+  .attach { max-width: min(360px, 70vw); max-height: 320px; border-radius: 8px; display: block; margin-top: 6px; }
+  .dots::after { content: "…"; animation: blink 1.2s infinite; }
+  @keyframes blink { 0%, 60% { opacity: 1 } 80% { opacity: .25 } 100% { opacity: 1 } }
+
+  .welcome {
+    text-align: center; padding: 26px 22px 34px; color: #55554f;
+    background: rgba(255,255,255,.82); border-radius: 18px; align-self: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,.06); backdrop-filter: blur(2px); max-width: 520px;
+  }
+  .welcome img { width: 56px; height: 56px; border-radius: 14px; }
+  .welcome h2 { font-size: 22px; font-weight: 600; margin: 16px 0 22px; color: #24241f; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .chip {
+    border: 1px solid #e8e8e4; background: #fff; border-radius: 18px;
+    padding: 7px 14px; font-size: 13px; color: #4a4a44; transition: background .12s;
+  }
+  .chip:hover { background: #f7f7f4; }
+
+  /* ── 输入区 ─────────────────────────────────────────── */
+  .composer-wrap { padding: 8px 24px 18px; }
+  .composer-box { max-width: 760px; margin: 0 auto; }
+  #pending { display: none; gap: 8px; flex-wrap: wrap; padding: 0 4px 8px; }
+  #pending .ph { position: relative; }
+  #pending img { width: 58px; height: 58px; object-fit: cover; border-radius: 10px; border: 1px solid #e8e8e4; }
+  #pending .ph button {
+    position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; line-height: 16px;
+    border-radius: 50%; background: #4a4a44; color: #fff; font-size: 12px;
+  }
+  .composer {
+    display: flex; align-items: flex-end; gap: 6px; padding: 8px 8px 8px 10px;
+    border: 1px solid #e4e4df; border-radius: 22px; background: #fff;
+    box-shadow: 0 2px 10px rgba(0,0,0,.04); transition: border-color .15s, box-shadow .15s;
+  }
+  .composer:focus-within { border-color: #d8d8d2; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
+  .icon-btn {
+    width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
+    display: grid; place-items: center; color: #6b6b64; transition: background .12s;
+  }
+  .icon-btn:hover { background: #f3f3f0; }
+  .icon-btn svg { width: 19px; height: 19px; }
+  #input {
+    flex: 1; border: 0; outline: none; resize: none; background: transparent;
+    padding: 7px 2px; max-height: 140px; line-height: 1.6; font-size: 15px;
+  }
+  #send {
+    width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
+    background: #e2543a; color: #fff; display: grid; place-items: center;
+    transition: opacity .15s, transform .12s;
+  }
+  #send:hover { transform: translateY(-1px); }
+  #send:disabled { opacity: .35; transform: none; cursor: default; }
+  #send svg { width: 18px; height: 18px; }
+  .hint { text-align: center; font-size: 11px; color: #b3b3ac; padding-top: 8px; }
+
+  @media (max-width: 720px) {
+    .sidebar { display: none; }
+    .topbar-btn { display: none; }
+    .chat, .composer-wrap { padding-left: 14px; padding-right: 14px; }
+  }
+
+  /* ── 桌面小工具：入口 + 抽屉 ─────────────────────────── */
+  .side-tools { display: flex; flex-direction: column; gap: 1px; margin: 0 0 8px; }
+  .side-tool {
+    display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px;
+    border-radius: 10px; font-size: 14px; color: #3a3a35; text-align: left;
+    transition: background .12s;
+  }
+  .side-tool:hover { background: #efefec; }
+  .side-tool svg { width: 16px; height: 16px; flex: 0 0 16px; color: #9a8f7c; }
+  .side-tool .st-label { flex: 1; }
+  .side-tool .st-badge {
+    display: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #e2543a; color: #fff; font-size: 11px; line-height: 18px; text-align: center;
+  }
+  .side-tool .st-badge.show { display: inline-block; }
+  .side-tool .st-run { display: none; font-size: 11px; color: #e2543a; }
+  .side-tool .st-run.show { display: inline; }
+
+  .drawer-mask {
+    position: fixed; inset: 0; z-index: 20; background: rgba(32, 36, 28, .26);
+    opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  }
+  .drawer-mask.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 21; width: 384px; max-width: 94vw;
+    display: flex; flex-direction: column; background: #fbfaf7;
+    border-left: 1px solid #ebe7dd; box-shadow: -8px 0 26px rgba(40,34,22,.12);
+    transform: translateX(102%); transition: transform .24s ease;
+  }
+  .drawer.open { transform: none; }
+  .drawer-head {
+    display: flex; align-items: center; gap: 8px; padding: 14px 16px 12px;
+    border-bottom: 1px solid #f0ece2;
+  }
+  .drawer-head b { flex: 1; font-size: 15px; color: #2c2c28; }
+  .drawer-head button {
+    width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    color: #8a8a80; font-size: 18px; line-height: 1;
+  }
+  .drawer-head button:hover { background: #f1eee6; color: #55554f; }
+  .drawer-body { flex: 1; overflow-y: auto; padding: 14px 16px 24px; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .pane-empty { padding: 14px 2px; font-size: 13px; color: #a5a094; }
+  .mini-add {
+    width: 30px; height: 30px; flex: 0 0 30px; border-radius: 9px;
+    background: #e2543a; color: #fff; font-size: 17px; line-height: 1;
+  }
+  .mini-add:hover { background: #d24a31; }
+  .input-row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .line-input {
+    flex: 1; min-width: 0; padding: 8px 11px; border: 1px solid #e4e1d8;
+    border-radius: 10px; background: #fff; outline: none; font-size: 13.5px;
+  }
+  .line-input:focus { border-color: #d6d1c4; }
+
+  /* 番茄钟 */
+  .tm-modes { display: flex; gap: 6px; margin-bottom: 16px; }
+  .tm-mode {
+    flex: 1; padding: 7px 0; border-radius: 10px; background: #fff;
+    border: 1px solid #e8e4da; font-size: 13px; color: #6a6459; transition: all .12s;
+  }
+  .tm-mode:hover { background: #f7f4ee; }
+  .tm-mode.active { background: #e2543a; border-color: #e2543a; color: #fff; }
+  .tm-ring {
+    --p: 1; --c: #E46B48;
+    width: 196px; height: 196px; margin: 4px auto 14px; border-radius: 50%;
+    background: conic-gradient(from -90deg, var(--c) calc(var(--p) * 360deg), #f0dcc8 0);
+    display: grid; place-items: center;
+  }
+  .tm-disc {
+    width: 158px; height: 158px; border-radius: 50%; background: #fbfaf7;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .tm-time {
+    font-size: 40px; font-weight: 700; color: var(--c);
+    font-variant-numeric: tabular-nums; letter-spacing: .5px;
+  }
+  .tm-status { text-align: center; font-size: 12.5px; color: #8a8578; margin-bottom: 12px; min-height: 18px; }
+  .tm-ctrl { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tm-primary {
+    flex: 1; padding: 9px 0; border-radius: 10px; background: #e2543a; color: #fff; font-size: 13.5px;
+  }
+  .tm-primary:hover { background: #d24a31; }
+  .tm-ghost {
+    padding: 9px 12px; border-radius: 10px; background: #fff; border: 1px solid #e8e4da;
+    font-size: 13px; color: #6a6459;
+  }
+  .tm-ghost:hover { background: #f7f4ee; }
+  .tm-stats {
+    text-align: center; font-size: 12.5px; color: #8a8578;
+    padding: 2px 0 14px; border-bottom: 1px dashed #eae5d9; margin-bottom: 12px;
+  }
+  .pane-title { font-size: 13px; font-weight: 600; color: #5a554b; margin: 2px 0 8px; }
+  .tm-task {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 6px;
+    background: #fff; border: 1px solid #eeeadf; border-radius: 10px; font-size: 13.5px;
+  }
+  .tm-task.done { opacity: .62; }
+  .tm-task.done .tm-task-text { text-decoration: line-through; }
+  .tm-task-check { display: flex; align-items: center; position: relative; }
+  .tm-task-check input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .tm-task-check span {
+    width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #cfc9bb;
+    display: inline-block; position: relative;
+  }
+  .tm-task-check input:checked + span { background: #4f9a56; border-color: #4f9a56; }
+  .tm-task-check input:checked + span::after {
+    content: "✓"; position: absolute; inset: 0; text-align: center; font-size: 10px;
+    color: #fff; line-height: 13px;
+  }
+  .tm-task-text { flex: 1; min-width: 0; word-break: break-word; }
+  .tm-task-pomo { font-size: 11px; }
+  .tm-task-del {
+    width: 20px; height: 20px; flex: 0 0 20px; border-radius: 6px;
+    color: #b4af9f; font-size: 15px; line-height: 1;
+  }
+  .tm-task-del:hover { background: #f7e6e2; color: #d0483a; }
+
+  /* 备忘录 */
+  .memo-item {
+    display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; margin-bottom: 7px;
+    background: #fff; border: 1px solid #eeeadf; border-radius: 10px;
+  }
+  .memo-item.pinned { border-color: #f0d7c8; background: #fffaf4; }
+  .memo-item.done { opacity: .58; }
+  .memo-item.done .memo-text { text-decoration: line-through; }
+  .memo-check {
+    width: 18px; height: 18px; flex: 0 0 18px; margin-top: 2px; border-radius: 50%;
+    border: 1.5px solid #cfc9bb; color: transparent; font-size: 11px; line-height: 15px;
+    display: grid; place-items: center;
+  }
+  .memo-item.done .memo-check { background: #4f9a56; border-color: #4f9a56; color: #fff; }
+  .memo-text { flex: 1; min-width: 0; font-size: 13.5px; word-break: break-word; line-height: 1.6; }
+  .memo-pin, .memo-del {
+    width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px; font-size: 12px;
+    display: grid; place-items: center; opacity: .35; transition: opacity .12s, background .12s;
+  }
+  .memo-item:hover .memo-pin, .memo-item:hover .memo-del,
+  .memo-item.pinned .memo-pin { opacity: 1; }
+  .memo-pin:hover { background: #f3efe4; }
+  .memo-del { font-size: 15px; color: #b4af9f; }
+  .memo-del:hover { background: #f7e6e2; color: #d0483a; }
+
+  /* 日历 */
+  .cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+  .cal-head #calTitle { flex: 1; text-align: center; font-size: 14px; font-weight: 600; color: #4a463c; }
+  .cal-nav { width: 28px; height: 28px; border-radius: 8px; font-size: 17px; color: #8a8a80; }
+  .cal-nav:hover { background: #f1eee6; }
+  .cal-today {
+    padding: 5px 10px; border-radius: 9px; border: 1px solid #e8e4da; background: #fff;
+    font-size: 12px; color: #6a6459;
+  }
+  .cal-today:hover { background: #f7f4ee; }
+  .cal-week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
+  .cal-week span { text-align: center; font-size: 11.5px; color: #a5a094; padding-bottom: 4px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-cell {
+    position: relative; aspect-ratio: 1 / 1; border-radius: 9px; background: #fff;
+    border: 1px solid #efece2; font-size: 12.5px; color: #4a463c;
+    display: grid; place-items: center;
+  }
+  .cal-cell:hover { background: #fbf7ef; }
+  .cal-cell.other { color: #c6c1b4; background: transparent; border-color: transparent; }
+  .cal-cell.today { border-color: #e2543a; color: #e2543a; font-weight: 600; }
+  .cal-cell.sel { background: #fdeee9; border-color: #e2543a; }
+  .cal-cell.note::after {
+    content: ""; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+    width: 5px; height: 5px; border-radius: 50%; background: #e2543a;
+  }
+  .cal-preview { margin-top: 14px; border-top: 1px dashed #eae5d9; padding-top: 12px; }
+  .cal-pv-head { font-size: 12.5px; color: #7a7568; margin-bottom: 6px; }
+  .cal-pv-body {
+    font-size: 13px; color: #4a463c; line-height: 1.7; white-space: pre-wrap;
+    word-break: break-word; max-height: 260px; overflow-y: auto;
+    background: #fff; border: 1px solid #efece2; border-radius: 10px; padding: 10px 12px;
+  }
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><img src="/favicon.ico" alt=""><b>番茄猫</b></div>
+  <button class="new-chat" id="newChat" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    新对话
+  </button>
+  <div class="side-tools">
+    <button class="side-tool" type="button" data-tool="timer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+      </svg>
+      <span class="st-label">番茄钟</span>
+      <span class="st-run" data-run>计时中</span>
+    </button>
+    <button class="side-tool" type="button" data-tool="memo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+        <path d="M8 8h8M8 12h8M8 16h5"/>
+      </svg>
+      <span class="st-label">备忘录</span>
+      <span class="st-badge" data-badge></span>
+    </button>
+    <button class="side-tool" type="button" data-tool="calendar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>
+      </svg>
+      <span class="st-label">日历</span>
+    </button>
+  </div>
+  <div class="conv-list" id="convList"></div>
+  <div class="side-foot">
+    <div class="notify-row">
+      <span>开启通知</span>
+      <label class="switch">
+        <input type="checkbox" id="notifySwitch">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="conn" id="status"><span class="dot"></span><span id="statusText">连接中…</span></div>
+  </div>
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <button id="sidebarToggle" class="topbar-btn" type="button" title="收起侧边栏" aria-label="收起侧边栏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M4 6h16M4 12h16M4 18h16"/>
+      </svg>
+    </button>
+    <div class="title">
+      <div class="t-name" id="convTitle">新对话</div>
+      <div class="t-sub">机器人</div>
+    </div>
+  </header>
+  <div class="chat" id="log"><div class="chat-inner" id="flow"></div></div>
+  <button class="jump-bottom" id="jumpBottom" type="button" title="回到底部（Ctrl+↓）" aria-label="回到底部">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 9l6 6 6-6"/>
+    </svg>
+  </button>
+  <div class="composer-wrap">
+    <div class="composer-box">
+      <div id="pending"></div>
+      <form id="form" class="composer">
+        <button type="button" id="pick" class="icon-btn" title="发送图片" aria-label="发送图片">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l8.49-8.49a3.5 3.5 0 0 1 4.95 4.95l-8.49 8.49a1.5 1.5 0 0 1-2.12-2.12l7.78-7.78"/>
+          </svg>
+        </button>
+        <input type="file" id="file" accept="image/*" hidden>
+        <textarea id="input" rows="1" placeholder="给番茄猫发消息"></textarea>
+        <button id="send" type="submit" aria-label="发送">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 19V5M5 12l7-7 7 7"/>
+          </svg>
+        </button>
+      </form>
+      <div class="hint">Enter 发送 · Shift+Enter 换行</div>
+    </div>
+  </div>
+</main>
+
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <b id="drawerTitle">番茄钟</b>
+    <button id="drawerClose" type="button" title="关闭" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body">
+    <section class="pane" data-pane="timer">
+      <div class="tm-modes">
+        <button class="tm-mode active" type="button" data-mode="work">专注 25</button>
+        <button class="tm-mode" type="button" data-mode="short">短休 5</button>
+        <button class="tm-mode" type="button" data-mode="long">长休 15</button>
+      </div>
+      <div class="tm-ring" id="tmRing">
+        <div class="tm-disc"><div class="tm-time" id="tmTime">25:00</div></div>
+      </div>
+      <div class="tm-status" id="tmStatus">准备好开始专注了吗喵~</div>
+      <div class="tm-ctrl">
+        <button class="tm-primary" id="tmStart" type="button">▶ 开始</button>
+        <button class="tm-ghost" id="tmReset" type="button">↺ 重置</button>
+        <button class="tm-ghost" id="tmSkip" type="button">⏭ 跳过</button>
+      </div>
+      <div class="tm-stats" id="tmStats">今日专注：0 分钟 · 完成番茄：0 个</div>
+      <div class="pane-title">📋 今日任务</div>
+      <div class="input-row">
+        <input class="line-input" id="tmTaskInput" placeholder="加个任务喵~  按回车添加" maxlength="200">
+        <button class="mini-add" id="tmTaskAdd" type="button" aria-label="添加任务">+</button>
+      </div>
+      <div id="tmTasks"></div>
+    </section>
+    <section class="pane" data-pane="memo">
+      <div class="input-row">
+        <input class="line-input" id="memoInput" placeholder="记一笔喵~  按回车添加" maxlength="500">
+        <button class="mini-add" id="memoAdd" type="button" aria-label="添加备忘">+</button>
+      </div>
+      <div id="memoList"></div>
+    </section>
+    <section class="pane" data-pane="calendar">
+      <div class="cal-head">
+        <button class="cal-nav" id="calPrev" type="button" aria-label="上个月">‹</button>
+        <div id="calTitle"></div>
+        <button class="cal-nav" id="calNext" type="button" aria-label="下个月">›</button>
+        <button class="cal-today" id="calToday" type="button">今天</button>
+      </div>
+      <div class="cal-week">
+        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-preview">
+        <div class="cal-pv-head" id="calPvHead">选择一个有日记的日期查看</div>
+        <div class="cal-pv-body" id="calPvBody">点日期可以查看当天的日记喵~</div>
+      </div>
+    </section>
+  </div>
+</aside>
+
+<script>
+const cid = localStorage.getItem("tc_client_id") || ("web-" + Math.random().toString(36).slice(2, 8));
+localStorage.setItem("tc_client_id", cid);
+
+const flow = document.getElementById("flow");
+const log = document.getElementById("log");
+const convList = document.getElementById("convList");
+const convTitle = document.getElementById("convTitle");
+const statusBox = document.getElementById("status");
+const statusText = document.getElementById("statusText");
+const input = document.getElementById("input");
+const send = document.getElementById("send");
+
+let conversations = [];
+let currentId = "";
+let sending = false;
+
+// 未读标记：推送落在非当前会话时提醒
+const unread = new Set(JSON.parse(localStorage.getItem("tc_unread") || "[]"));
+// 启动时把历史未读同步给 Electron 角标
+window.tomatocatDesktop?.setBadge(unread.size);
+function saveUnread() {
+  localStorage.setItem("tc_unread", JSON.stringify([...unread]));
+  // Electron 外壳：同步任务栏/托盘未读角标
+  window.tomatocatDesktop?.setBadge(unread.size);
+}
+function markRead(id) {
+  if (!unread.delete(id)) return;
+  saveUnread();
+  renderConversations();
+}
+
+// ── PWA / 通知 ──────────────────────────────────────────────
+let swReg = null;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js")
+    .then(r => { swReg = r; })
+    .catch(() => {});
+}
+const notifySwitch = document.getElementById("notifySwitch");
+if (!("Notification" in window)) notifySwitch.disabled = true;
+function syncNotifySwitch() {
+  const want = localStorage.getItem("tc_notify") === "1";
+  notifySwitch.checked = want && "Notification" in window && Notification.permission === "granted";
+}
+notifySwitch.onchange = async () => {
+  if (!notifySwitch.checked) { localStorage.setItem("tc_notify", "0"); return; }
+  if (!("Notification" in window)) { notifySwitch.checked = false; return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") { notifySwitch.checked = false; localStorage.setItem("tc_notify", "0"); return; }
+  localStorage.setItem("tc_notify", "1");
+  try {
+    const opts = { body: "通知已开启，有新消息会提醒你", icon: "/favicon.ico" };
+    if (swReg) await swReg.showNotification("番茄猫", opts);
+    else new Notification("番茄猫", opts);
+  } catch (e) {}
+};
+syncNotifySwitch();
+
+async function notify(text, title) {
+  if (localStorage.getItem("tc_notify") !== "1") return;
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  // 页面可见且窗口有焦点时不打扰
+  if (document.visibilityState === "visible" && document.hasFocus()) return;
+  const opts = {
+    body: String(text || "有新消息").slice(0, 120),
+    icon: "/favicon.ico",
+    badge: "/favicon.ico",
+    tag: "tomato",
+    renotify: true,
+  };
+  const name = title || "番茄猫";
+  try {
+    if (swReg) { await swReg.showNotification(name, opts); return; }
+    new Notification(name, opts);
+  } catch (e) {
+    try { new Notification(name, opts); } catch (e2) {}
+  }
+}
+
+// ── 会话列表 ────────────────────────────────────────────────
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+function renderConversations() {
+  convList.innerHTML = "";
+  if (!conversations.length) {
+    convList.innerHTML = '<div class="empty-list">还没有对话</div>';
+    return;
+  }
+  const ids = new Set(conversations.map(c => c.id));
+  let pruned = false;
+  [...unread].forEach(id => { if (!ids.has(id)) { unread.delete(id); pruned = true; } });
+  if (pruned) saveUnread();
+  conversations.forEach(c => {
+    const row = document.createElement("div");
+    row.className = "conv" + (c.id === currentId ? " active" : "");
+    const title = document.createElement("span");
+    title.className = "conv-title";
+    title.textContent = c.title || "新对话";
+    title.title = c.title || "新对话";
+    const acts = document.createElement("div");
+    acts.className = "conv-actions";
+    const ren = document.createElement("button");
+    ren.className = "ren";
+    ren.type = "button";
+    ren.textContent = "✎";
+    ren.title = "重命名对话";
+    ren.onclick = e => {
+      e.stopPropagation();
+      startRename(title, acts, c);
+    };
+    const del = document.createElement("button");
+    del.className = "del";
+    del.type = "button";
+    del.textContent = "×";
+    del.title = "删除对话";
+    del.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm("删除这个对话？")) return;
+      await fetch(`/api/conversations/${c.id}?client_id=${encodeURIComponent(cid)}`, { method: "DELETE" });
+      await refreshConversations();
+      if (currentId === c.id) {
+        if (conversations.length) await openConversation(conversations[0].id);
+        else await newChat();
+      }
+    };
+    acts.append(ren, del);
+    row.onclick = () => openConversation(c.id);
+    row.append(title, acts);
+    if (unread.has(c.id)) {
+      const dot = document.createElement("span");
+      dot.className = "conv-unread";
+      row.insertBefore(dot, title);
+    }
+    convList.appendChild(row);
+  });
+}
+
+function startRename(titleEl, actsEl, c) {
+  actsEl.style.display = "none";
+  const inp = document.createElement("input");
+  inp.className = "conv-rename-input";
+  inp.value = c.title || "";
+  inp.maxLength = 60;
+  let done = false;
+  const finish = async save => {
+    if (done) return;
+    done = true;
+    const next = inp.value.trim();
+    if (!save || !next || next === c.title) { renderConversations(); return; }
+    try {
+      const r = await fetch(`/api/conversations/${c.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: cid, title: next })
+      });
+      const d = await r.json();
+      if (!r.ok) { alert(d.error || "重命名失败"); renderConversations(); return; }
+      c.title = d.title;
+      if (currentId === c.id) convTitle.textContent = d.title;
+    } catch (e) {
+      alert("重命名失败：" + e.message);
+    }
+    renderConversations();
+  };
+  inp.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  };
+  inp.onclick = e => e.stopPropagation();
+  inp.onblur = () => finish(true);
+  titleEl.replaceWith(inp);
+  inp.focus();
+  inp.select();
+}
+
+async function refreshConversations() {
+  try {
+    const r = await fetch("/api/conversations?client_id=" + encodeURIComponent(cid));
+    const d = await r.json();
+    // 最近活跃的排前面，与推送落点规则一致
+    conversations = (d.conversations || [])
+      .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+    renderConversations();
+  } catch (e) {}
+}
+
+// ── 消息渲染 ────────────────────────────────────────────────
+function scrollBottom() { log.scrollTop = log.scrollHeight; }
+
+// 回到底部：浮钮 + Ctrl+↓ / Ctrl+End（对齐 Telegram 的跳底操作）
+const jumpBottom = document.getElementById("jumpBottom");
+function nearBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
+function syncJump() { jumpBottom.classList.toggle("show", !nearBottom()); }
+function jumpToBottom() {
+  log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  syncJump();
+}
+log.addEventListener("scroll", syncJump, { passive: true });
+window.addEventListener("resize", syncJump);
+jumpBottom.onclick = () => { jumpToBottom(); input.focus(); };
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.key === "ArrowDown" || e.key === "End") {
+    e.preventDefault();
+    jumpToBottom();
+  } else if (e.key === "ArrowUp" || e.key === "Home") {
+    e.preventDefault();
+    log.scrollTo({ top: 0, behavior: "smooth" });
+    syncJump();
+  }
+});
+
+// 展开/收起后让被点的那一项原地不动（不要把会话强行拉到最底部）
+function keepAnchor(el, mutate) {
+  const before = el.getBoundingClientRect().top;
+  mutate();
+  log.scrollTop += el.getBoundingClientRect().top - before;
+  syncJump();
+}
+
+function imgNode(src, fallback) {
+  const img = document.createElement("img");
+  img.className = "attach";
+  img.loading = "lazy";
+  img.onerror = () => { img.remove(); if (fallback) fallback(); };
+  img.src = src;
+  return img;
+}
+
+function fmtTime(ts) {
+  const d = ts ? new Date(ts * 1000) : new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+let lastDayKey = "";
+
+function dayKey(ts) {
+  const d = ts ? new Date(ts * 1000) : new Date();
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+}
+
+function dayLabel(ts) {
+  const d = ts ? new Date(ts * 1000) : new Date();
+  const now = new Date();
+  const startOf = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((startOf(now) - startOf(d)) / 86400000);
+  if (diff === 0) return "今天";
+  if (diff === 1) return "昨天";
+  const opts = { month: "long", day: "numeric" };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString("zh-CN", opts);
+}
+
+// 跨天时插入一条日期分隔，和 Telegram 一致
+function maybeDaySep(ts) {
+  const key = dayKey(ts);
+  if (key === lastDayKey) return;
+  lastDayKey = key;
+  const sep = document.createElement("div");
+  sep.className = "day-sep";
+  sep.textContent = dayLabel(ts);
+  flow.appendChild(sep);
+}
+
+function metaNode(ts, outgoing) {
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const time = document.createElement("span");
+  time.textContent = fmtTime(ts);
+  meta.appendChild(time);
+  if (outgoing) {
+    const tick = document.createElement("span");
+    tick.className = "tick";
+    tick.textContent = "✓✓";
+    meta.appendChild(tick);
+  }
+  return meta;
+}
+
+const ICONS = {
+  think: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 9h6M9 13h4"/><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-4 3v-3H6.5A2.5 2.5 0 0 1 4 13.5z"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  shell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M6.5 9l3 3-3 3M12.5 15h5"/></svg>',
+};
+
+function addUser(text, mediaUrls, ts) {
+  const row = document.createElement("div");
+  row.className = "row user";
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  const body = document.createElement("div");
+  body.className = "msg-text";
+  if (text) body.textContent = text;
+  bubble.appendChild(body);
+  (mediaUrls || []).forEach(u => bubble.appendChild(imgNode(u)));
+  bubble.appendChild(metaNode(ts, true));
+  row.appendChild(bubble);
+  flow.appendChild(row);
+  scrollBottom();
+  return body;
+}
+
+function addBot(badgeText, ts, waiting) {
+  const row = document.createElement("div");
+  row.className = "row bot";
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  const av = document.createElement("img");
+  av.src = "/favicon.ico";
+  av.alt = "";
+  avatar.appendChild(av);
+
+  const stack = document.createElement("div");
+  stack.className = "stack";
+  if (badgeText) {
+    const badge = document.createElement("div");
+    badge.className = "badge";
+    badge.textContent = badgeText;
+    stack.appendChild(badge);
+  }
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  const body = document.createElement("div");
+  body.className = "msg-text" + (waiting === false ? "" : " dots");
+  bubble.appendChild(body);
+  bubble.appendChild(metaNode(ts, false));
+  stack.appendChild(bubble);
+
+  row.append(avatar, stack);
+  flow.appendChild(row);
+  scrollBottom();
+  return { row, stack, bubble, body };
+}
+
+function thinkingCard(text, ts, expanded, live) {
+  const card = document.createElement("div");
+  card.className = "card think" + (expanded === false ? "" : " open") + (live ? " live" : "");
+  const head = document.createElement("button");
+  head.type = "button";
+  head.className = "card-head";
+  const title = document.createElement("span");
+  title.className = "card-title";
+  title.textContent = live ? "正在思考…" : "思考过程";
+  const quote = document.createElement("span");
+  quote.className = "quote";
+  quote.textContent = "❞";
+  head.innerHTML = ICONS.think + ICONS.chev;
+  head.insertBefore(title, head.lastElementChild);
+  head.insertBefore(quote, head.lastElementChild);
+  const body = document.createElement("div");
+  body.className = "card-body";
+  body.textContent = text || "";
+  head.onclick = () => keepAnchor(head, () => card.classList.toggle("open"));
+  card.append(head, body, metaNode(ts, false));
+  return { card, body };
+}
+
+function toolCard(ts) {
+  const card = document.createElement("div");
+  card.className = "card tools";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "copy";
+  copy.textContent = "复制";
+  const label = document.createElement("div");
+  label.className = "card-label";
+  label.textContent = "工具调用";
+  const list = document.createElement("div");
+  list.className = "tool-list";
+  const foot = document.createElement("div");
+  foot.className = "card-foot";
+  foot.textContent = "Done · 0 tools";
+  copy.onclick = () => {
+    const text = [...list.querySelectorAll(".tool-row")].map(r => {
+      const res = r.querySelector(".tool-result");
+      return res ? (r.dataset.name || "") + "\n" + res.textContent : (r.dataset.name || "");
+    }).join("\n\n");
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+  };
+  card.append(copy, label, list, foot, metaNode(ts, false));
+  return { card, list, foot };
+}
+
+function attachToolResult(row, result) {
+  if (!result) return;
+  let box = row.querySelector(".tool-result");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "tool-result";
+    row.appendChild(box);
+  }
+  box.textContent = result;
+  row.classList.add("has-result");
+  row.onclick = () => keepAnchor(row, () => row.classList.toggle("expanded"));
+}
+
+function addToolRow(list, name, status, result) {
+  const row = document.createElement("div");
+  const running = !status;
+  const failed = status === "error" || status === "blocked";
+  row.className = "tool-row " + (running ? "running" : failed ? "failed" : "ok");
+  row.dataset.name = name;
+  row.innerHTML = ICONS.shell + '<span class="tool-name"></span><span class="state"></span>';
+  row.querySelector(".tool-name").textContent = name;
+  row.querySelector(".state").textContent = running ? "…" : failed ? "!" : "✓";
+  attachToolResult(row, result);
+  list.appendChild(row);
+  return row;
+}
+
+function renderWelcome() {
+  if (flow.children.length) return;
+  const box = document.createElement("div");
+  box.className = "welcome";
+  box.innerHTML = '<img src="/favicon.ico" alt=""><h2>今天想聊点什么？</h2><div class="chips"></div>';
+  const chips = box.querySelector(".chips");
+  ["帮我看看 arXiv 有什么新论文", "明天天气怎么样", "陪我随便聊聊"].forEach(t => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = t;
+    chip.onclick = () => { input.value = t; input.focus(); autoGrow(); };
+    chips.appendChild(chip);
+  });
+  flow.appendChild(box);
+}
+
+function renderMessages(messages) {
+  flow.innerHTML = "";
+  lastDayKey = "";
+  (messages || []).forEach(m => {
+    const media = (m.media || []).map(p => "/api/media?path=" + encodeURIComponent(p));
+    maybeDaySep(m.ts);
+    if (m.role === "user") {
+      addUser(m.text || "", media, m.ts);
+      return;
+    }
+    const bot = addBot(m.push ? "主动推送" : "", m.ts, false);
+    if (m.thinking) {
+      // 历史消息里的思考过程默认收起，和 Telegram 的「思考过程」卡片一致
+      const think = thinkingCard(m.thinking, m.ts, false);
+      bot.stack.insertBefore(think.card, bot.bubble);
+    }
+    if (m.tool_calls && m.tool_calls.length) {
+      // 工具调用卡片随消息一起落盘，刷新后仍能看到调用了什么、拿到了什么
+      const tools = toolCard(m.ts);
+      m.tool_calls.forEach(tc => addToolRow(
+        tools.list,
+        tc.name || "tool",
+        tc.status || "done",
+        tc.result_preview || ""
+      ));
+      tools.foot.textContent = "Done · " + m.tool_calls.length + " tools";
+      bot.stack.insertBefore(tools.card, bot.bubble);
+    }
+    if (m.text) bot.body.textContent = m.text;
+    media.forEach(p => bot.bubble.appendChild(imgNode(p)));
+  });
+  if (!flow.children.length) renderWelcome();
+  scrollBottom();
+}
+
+function reportActive(id) {
+  fetch("/api/active", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: cid, conversation_id: id })
+  }).catch(() => {});
+}
+
+async function openConversation(id) {
+  currentId = id;
+  markRead(id);
+  const meta = conversations.find(c => c.id === id);
+  convTitle.textContent = (meta && meta.title) || "新对话";
+  renderConversations();
+  try {
+    const url = `/api/history?client_id=${encodeURIComponent(cid)}&conversation_id=${encodeURIComponent(id)}`;
+    const d = await (await fetch(url)).json();
+    currentId = d.conversation_id || id;
+    renderMessages(d.messages);
+  } catch (e) {
+    renderMessages([]);
+  }
+  reportActive(currentId);
+}
+
+async function newChat() {
+  const r = await fetch("/api/conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: cid })
+  });
+  const d = await r.json();
+  await refreshConversations();
+  await openConversation(d.conversation.id);
+  input.focus();
+}
+
+// ── 图片上传 ────────────────────────────────────────────────
+let pending = [];
+const pendingBox = document.getElementById("pending");
+
+function renderPending() {
+  pendingBox.innerHTML = "";
+  pendingBox.style.display = pending.length ? "flex" : "none";
+  pending.forEach((m, i) => {
+    const wrap = document.createElement("div");
+    wrap.className = "ph";
+    const img = document.createElement("img");
+    img.src = m.url;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.textContent = "×";
+    rm.title = "移除";
+    rm.onclick = () => { pending.splice(i, 1); renderPending(); };
+    wrap.append(img, rm);
+    pendingBox.appendChild(wrap);
+  });
+}
+
+document.getElementById("pick").onclick = () => document.getElementById("file").click();
+document.getElementById("file").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append("file", f);
+  try {
+    const r = await fetch("/api/upload", { method: "POST", body: fd });
+    const d = await r.json();
+    if (!r.ok) { alert(d.error || "上传失败"); return; }
+    pending.push(d);
+    renderPending();
+  } catch (err) {
+    alert("上传失败：" + err.message);
+  } finally {
+    e.target.value = "";
+  }
+};
+
+// ── 发送与流式接收 ──────────────────────────────────────────
+async function sendText(text, media) {
+  if (sending) return;
+  if (!currentId) await newChat();
+  flow.querySelector(".welcome")?.remove();
+
+  maybeDaySep(null);
+  addUser(text, (media || []).map(m => m.url));
+  const bot = addBot("");
+  const body = bot.body;
+
+  sending = true;
+  send.disabled = true;
+  let answer = "", thinking = "", thinkCard = null, tools = null;
+  try {
+    const resp = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_id: cid,
+        conversation_id: currentId,
+        text,
+        media_paths: (media || []).map(m => m.path)
+      })
+    });
+    if (!resp.ok || !resp.body) throw new Error("HTTP " + resp.status);
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", answerText = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const ev = (chunk.match(/^event: (.*)$/m) || [])[1];
+        const dt = (chunk.match(/^data: (.*)$/m) || [])[1];
+        if (!ev || !dt) continue;
+        const data = JSON.parse(dt);
+        if (ev === "open") {
+          if (data.conversation_id) currentId = data.conversation_id;
+        } else if (ev === "streaming_delta") {
+          if (data.thinking_delta) {
+            thinking += data.thinking_delta;
+            // 思考过程边输出边显示：一到就插入卡片，不用等整轮结束
+            if (!thinkCard) {
+              thinkCard = thinkingCard("", null, true, true);
+              bot.stack.insertBefore(thinkCard.card, bot.bubble);
+            }
+            thinkCard.body.textContent = thinking;
+            thinkCard.card.classList.add("open");
+            // 思考内容超出可视高度时，始终跟到最新一行
+            thinkCard.body.scrollTop = thinkCard.body.scrollHeight;
+          }
+          if (data.content_delta) {
+            answerText += data.content_delta;
+            answer = answerText.replace(/<meme:[^>]*>/gi, "");
+            body.classList.remove("dots");
+            body.textContent = answer;
+          }
+          scrollBottom();
+        } else if (ev === "tool_call_start") {
+          if (!tools) {
+            tools = toolCard(null);
+            bot.stack.insertBefore(tools.card, bot.bubble);
+          }
+          addToolRow(tools.list, data.name || "tool");
+          tools.foot.textContent = "Done · " + tools.list.children.length + " tools";
+          scrollBottom();
+        } else if (ev === "tool_call_done") {
+          if (tools) {
+            const name = data.name || "tool";
+            const row = tools.list.querySelector(`.tool-row.running[data-name="${CSS.escape(name)}"]`)
+              || tools.list.querySelector(".tool-row.running");
+            if (row) {
+              const failed = data.status === "error" || data.status === "blocked";
+              row.classList.remove("running");
+              row.classList.add(failed ? "failed" : "ok");
+              row.querySelector(".state").textContent = failed ? "!" : "✓";
+              attachToolResult(row, data.result_preview || data.result || "");
+            }
+          }
+          scrollBottom();
+        } else if (ev === "done") {
+          if (data.text) { answer = data.text; body.textContent = answer; }
+          body.classList.remove("dots");
+          notify(answer || data.text, "番茄猫 · 回复完成");
+          if (data.thinking && data.thinking !== thinking) {
+            thinking = data.thinking;
+            if (!thinkCard) {
+              thinkCard = thinkingCard(thinking, null, true);
+              bot.stack.insertBefore(thinkCard.card, bot.bubble);
+            }
+            thinkCard.body.textContent = thinking;
+          }
+          if (thinkCard) {
+            // 思考结束：呼吸点收起，标题从「正在思考…」切回「思考过程」
+            thinkCard.card.classList.remove("live");
+            const titleEl = thinkCard.card.querySelector(".card-title");
+            if (titleEl) titleEl.textContent = "思考过程";
+          }
+          if (!tools && (data.tool_calls || []).length) {
+            tools = toolCard(null);
+            bot.stack.insertBefore(tools.card, bot.bubble);
+            data.tool_calls.forEach(tc => addToolRow(
+              tools.list,
+              tc.name || "tool",
+              tc.status || "done",
+              tc.result_preview || ""
+            ));
+            tools.foot.textContent = "Done · " + tools.list.children.length + " tools";
+          }
+          (data.media_paths || []).forEach(p => {
+            bot.bubble.appendChild(imgNode("/api/media?path=" + encodeURIComponent(p), () => {
+              const tip = document.createElement("div");
+              tip.className = "badge";
+              tip.textContent = "媒体加载失败";
+              bot.stack.appendChild(tip);
+            }));
+          });
+        }
+      }
+      scrollBottom();
+    }
+  } catch (e) {
+    body.classList.remove("dots");
+    body.textContent = "连接失败：" + e.message;
+  } finally {
+    sending = false;
+    send.disabled = false;
+    input.focus();
+    refreshConversations();
+  }
+}
+
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  const media = pending.slice();
+  if (!text && !media.length) return;
+  input.value = "";
+  pending = [];
+  renderPending();
+  autoGrow();
+  sendText(text, media);
+});
+
+function autoGrow() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 140) + "px";
+}
+input.addEventListener("input", autoGrow);
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById("form").requestSubmit();
+  }
+});
+
+document.getElementById("newChat").onclick = () => newChat();
+
+// ── 侧边栏收起/展开 ─────────────────────────────────────────
+const sidebarToggle = document.getElementById("sidebarToggle");
+function applySidebar(collapsed) {
+  document.body.classList.toggle("sidebar-collapsed", collapsed);
+  localStorage.setItem("tc_sidebar", collapsed ? "1" : "0");
+  const label = collapsed ? "展开侧边栏" : "收起侧边栏";
+  sidebarToggle.title = label;
+  sidebarToggle.setAttribute("aria-label", label);
+}
+sidebarToggle.onclick = () => {
+  applySidebar(!document.body.classList.contains("sidebar-collapsed"));
+};
+applySidebar(localStorage.getItem("tc_sidebar") === "1");
+
+// ── 主动推送 ────────────────────────────────────────────────
+function connectPush() {
+  const es = new EventSource("/api/events?client_id=" + encodeURIComponent(cid));
+  es.addEventListener("open", () => {
+    statusBox.classList.add("on");
+    statusText.textContent = "已连接";
+  });
+  es.addEventListener("push", e => {
+    const data = JSON.parse(e.data);
+    notify(data.text, "番茄猫 · 新推送");
+    const target = data.conversation_id || "";
+    if (target && target !== currentId) {
+      // 落在别的会话：只更新侧栏 + 未读圆点，不打断当前对话
+      unread.add(target);
+      saveUnread();
+      refreshConversations();
+      return;
+    }
+    // 窗口隐藏/最小化时，即使落在当前会话也算未读，回来能看到角标
+    if (document.hidden && target) {
+      unread.add(target);
+      saveUnread();
+      refreshConversations();
+    }
+    flow.querySelector(".welcome")?.remove();
+    maybeDaySep(null);
+    const bot = addBot("主动推送", null, false);
+    bot.body.textContent = data.text || "";
+    refreshConversations();
+  });
+  es.onerror = () => {
+    statusBox.classList.remove("on");
+    statusText.textContent = "重连中…";
+    es.close();
+    setTimeout(connectPush, 3000);
+  };
+}
+
+// ── 桌面小工具：番茄钟 / 备忘录 / 日历 ─────────────────────
+async function toolApi(path, options = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  if (!res.ok) throw new Error(path + " -> " + res.status);
+  return res.json();
+}
+
+const toolDrawer = document.getElementById("drawer");
+const toolMask = document.getElementById("drawerMask");
+const toolTitle = document.getElementById("drawerTitle");
+const toolPanes = [...document.querySelectorAll(".pane")];
+const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历" };
+let activeTool = "";
+
+function closeTool() {
+  activeTool = "";
+  toolDrawer.classList.remove("open");
+  toolMask.classList.remove("open");
+}
+function openTool(name) {
+  activeTool = name;
+  toolTitle.textContent = TOOL_NAMES[name] || "";
+  toolPanes.forEach(p => p.classList.toggle("active", p.dataset.pane === name));
+  toolDrawer.classList.add("open");
+  toolMask.classList.add("open");
+  if (name === "calendar") renderCalendar();
+  if (name === "memo") memoInput.focus();
+  if (name === "timer") tmInput.focus();
+}
+document.querySelectorAll(".side-tool").forEach(btn => {
+  btn.onclick = () => openTool(btn.dataset.tool);
+});
+toolMask.onclick = closeTool;
+document.getElementById("drawerClose").onclick = closeTool;
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && activeTool) closeTool();
+});
+
+// ── 番茄钟 ─────────────────────────────────────────────────
+const TM_MODES = {
+  work: { label: "专注", minutes: 25, color: "#E46B48" },
+  short: { label: "短休", minutes: 5, color: "#D99068" },
+  long: { label: "长休", minutes: 15, color: "#B9785A" },
+};
+const tmRing = document.getElementById("tmRing");
+const tmTime = document.getElementById("tmTime");
+const tmStatus = document.getElementById("tmStatus");
+const tmStats = document.getElementById("tmStats");
+const tmStartBtn = document.getElementById("tmStart");
+const tmTasksBox = document.getElementById("tmTasks");
+const tmInput = document.getElementById("tmTaskInput");
+
+let tmMode = "work";
+let tmTotal = 1500;
+let tmLeft = 1500;
+let tmRunning = false;
+let tmEndAt = 0;
+let tmDate = "";
+let tmMinutes = 0;
+let tmTasks = [];
+let tmHandle = null;
+
+function dayStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function todayStr() { return dayStr(new Date()); }
+function tmFmt(sec) {
+  const m = Math.floor(Math.max(0, sec) / 60);
+  const s = Math.max(0, sec) % 60;
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+function tmRender() {
+  tmRing.style.setProperty("--p", String(tmTotal ? tmLeft / tmTotal : 0));
+  tmRing.style.setProperty("--c", TM_MODES[tmMode].color);
+  tmTime.textContent = tmFmt(tmLeft);
+  tmStartBtn.textContent = tmRunning ? "⏸ 暂停" : "▶ 开始";
+  const run = document.querySelector('.side-tool[data-tool="timer"] .st-run');
+  run.classList.toggle("show", tmRunning);
+}
+function tmRenderStats() {
+  const pomo = Math.floor(tmMinutes / TM_MODES.work.minutes);
+  tmStats.textContent = `今日专注：${tmMinutes} 分钟 · 完成番茄：${pomo} 个`;
+}
+function tmRenderTasks() {
+  tmTasksBox.innerHTML = "";
+  if (!tmTasks.length) {
+    tmTasksBox.innerHTML = '<div class="pane-empty">还没有任务，先加一个吧喵~</div>';
+    return;
+  }
+  tmTasks.forEach((t, i) => {
+    const row = document.createElement("div");
+    row.className = "tm-task" + (t.done ? " done" : "");
+    row.innerHTML = `
+      <label class="tm-task-check"><input type="checkbox" data-i="${i}"><span></span></label>
+      <div class="tm-task-text"></div>
+      <div class="tm-task-pomo"></div>
+      <button class="tm-task-del" data-i="${i}" type="button" title="删除">×</button>`;
+    row.querySelector("input").checked = !!t.done;
+    row.querySelector(".tm-task-text").textContent = t.text;
+    row.querySelector(".tm-task-pomo").textContent =
+      t.pomodoros ? "🍅".repeat(Math.min(t.pomodoros, 5)) + (t.pomodoros > 5 ? "×" + t.pomodoros : "") : "";
+    tmTasksBox.appendChild(row);
+  });
+}
+async function tmSave() {
+  try {
+    await toolApi("/api/timer", {
+      method: "POST",
+      body: JSON.stringify({ tasks: tmTasks, today_minutes: tmMinutes, date: tmDate }),
+    });
+  } catch (e) {}
+}
+function tmPersistTimer() {
+  try {
+    localStorage.setItem("tc_timer", JSON.stringify({
+      mode: tmMode, total: tmTotal, left: tmLeft, endAt: tmRunning ? tmEndAt : 0,
+    }));
+  } catch (e) {}
+}
+function tmStopTick() {
+  if (tmHandle) { clearInterval(tmHandle); tmHandle = null; }
+}
+function tmStartTick() {
+  tmStopTick();
+  tmHandle = setInterval(() => {
+    tmLeft = Math.max(0, Math.round((tmEndAt - Date.now()) / 1000));
+    tmRender();
+    if (tmLeft <= 0) { tmStopTick(); tmRunning = false; tmFinish(false); }
+  }, 250);
+}
+function tmSetMode(mode, start) {
+  tmStopTick();
+  tmRunning = false;
+  tmMode = mode;
+  tmTotal = TM_MODES[mode].minutes * 60;
+  tmLeft = tmTotal;
+  document.querySelectorAll(".tm-mode").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  tmStatus.textContent = `${TM_MODES[mode].label}模式：${TM_MODES[mode].minutes} 分钟喵~`;
+  tmRender();
+  tmPersistTimer();
+  if (start) tmToggle();
+}
+function tmToggle() {
+  if (tmRunning) {
+    tmStopTick();
+    tmRunning = false;
+    tmStatus.textContent = "休息一下吧，我会等你的喵~";
+    tmRender();
+    tmPersistTimer();
+    return;
+  }
+  if (tmLeft <= 0) tmLeft = tmTotal;
+  tmRunning = true;
+  tmEndAt = Date.now() + tmLeft * 1000;
+  tmStatus.textContent = `${TM_MODES[tmMode].label}中... 加油喵！`;
+  tmStartTick();
+  tmRender();
+  tmPersistTimer();
+}
+function toolNotify(title, body) {
+  // 番茄钟结束提醒：不受「窗口是否在前台」限制
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const opts = { body, icon: "/favicon.ico", tag: "tomato-timer", renotify: true };
+  try {
+    if (swReg) { swReg.showNotification(title, opts); return; }
+    new Notification(title, opts);
+  } catch (e) {}
+}
+async function tmFinish(skipped) {
+  tmStopTick();
+  tmRunning = false;
+  if (!skipped && tmMode === "work") {
+    tmMinutes += TM_MODES.work.minutes;
+    const target = tmTasks.find(t => !t.done);
+    if (target) target.pomodoros += 1;
+    tmDate = todayStr();
+    tmRenderTasks();
+    tmRenderStats();
+    await tmSave();
+    toolNotify("🍅 番茄钟", "专注时间结束！休息一下吧喵~");
+    window.tomatocatDesktop?.wavePet?.();
+    tmSetMode("short");
+  } else if (!skipped && (tmMode === "short" || tmMode === "long")) {
+    toolNotify("🍅 番茄钟", "休息结束！继续加油喵~");
+    tmSetMode("work");
+  } else {
+    tmStatus.textContent = "已跳过当前阶段喵~";
+    tmSetMode("work");
+  }
+}
+async function tmLoad() {
+  try {
+    const data = await toolApi("/api/timer");
+    tmTasks = Array.isArray(data.tasks) ? data.tasks : [];
+    tmMinutes = Number(data.today_minutes) || 0;
+    tmDate = data.date || "";
+    if (tmDate !== todayStr()) { tmMinutes = 0; tmDate = todayStr(); }
+  } catch (e) { tmDate = todayStr(); }
+  try {
+    const saved = JSON.parse(localStorage.getItem("tc_timer") || "{}");
+    if (saved && TM_MODES[saved.mode]) {
+      tmMode = saved.mode;
+      tmTotal = Number(saved.total) || TM_MODES[saved.mode].minutes * 60;
+      if (saved.endAt) {
+        tmEndAt = Number(saved.endAt);
+        if (tmEndAt > Date.now()) {
+          tmLeft = Math.round((tmEndAt - Date.now()) / 1000);
+          tmRunning = true;
+          tmStatus.textContent = `${TM_MODES[tmMode].label}中... 加油喵！`;
+          tmStartTick();
+        } else {
+          // 关掉界面期间已经走完：补一次结算
+          tmLeft = 0;
+          setTimeout(() => tmFinish(false), 0);
+        }
+      } else {
+        tmLeft = Number(saved.left) || tmTotal;
+      }
+      document.querySelectorAll(".tm-mode").forEach(b => b.classList.toggle("active", b.dataset.mode === tmMode));
+    }
+  } catch (e) {}
+  tmRenderStats();
+  tmRenderTasks();
+  tmRender();
+}
+async function tmAddTask() {
+  const text = tmInput.value.trim();
+  if (!text) return;
+  tmTasks.push({ text, done: false, pomodoros: 0 });
+  tmInput.value = "";
+  tmRenderTasks();
+  await tmSave();
+}
+tmStartBtn.onclick = tmToggle;
+document.getElementById("tmReset").onclick = () => {
+  tmStopTick();
+  tmRunning = false;
+  tmLeft = tmTotal;
+  tmStatus.textContent = "重置好啦，重新开始喵~";
+  tmRender();
+  tmPersistTimer();
+};
+document.getElementById("tmSkip").onclick = () => tmFinish(true);
+document.getElementById("tmTaskAdd").onclick = tmAddTask;
+tmInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); tmAddTask(); }
+});
+document.querySelectorAll(".tm-mode").forEach(btn => {
+  btn.onclick = () => tmSetMode(btn.dataset.mode);
+});
+tmTasksBox.addEventListener("change", e => {
+  if (!e.target.matches("input[type=checkbox]")) return;
+  const i = Number(e.target.dataset.i);
+  if (!tmTasks[i]) return;
+  tmTasks[i].done = e.target.checked;
+  tmRenderTasks();
+  tmSave();
+});
+tmTasksBox.addEventListener("click", e => {
+  const btn = e.target.closest(".tm-task-del");
+  if (!btn) return;
+  tmTasks.splice(Number(btn.dataset.i), 1);
+  tmRenderTasks();
+  tmSave();
+});
+
+// ── 备忘录 ─────────────────────────────────────────────────
+const memoList = document.getElementById("memoList");
+const memoInput = document.getElementById("memoInput");
+let memos = [];
+
+function memoSort(a, b) {
+  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+  if (a.done !== b.done) return a.done ? 1 : -1;
+  return (b.created_at || 0) - (a.created_at || 0);
+}
+function renderMemos() {
+  memoList.innerHTML = "";
+  if (!memos.length) {
+    memoList.innerHTML = '<div class="pane-empty">还没有备忘录，记一笔吧喵~</div>';
+  }
+  memos.slice().sort(memoSort).forEach(m => {
+    const row = document.createElement("div");
+    row.className = "memo-item" + (m.done ? " done" : "") + (m.pinned ? " pinned" : "");
+    row.dataset.id = m.id;
+    row.innerHTML = `
+      <button class="memo-check" data-act="done" type="button" title="完成">✓</button>
+      <div class="memo-text"></div>
+      <button class="memo-pin" data-act="pin" type="button" title="置顶">📌</button>
+      <button class="memo-del" data-act="del" type="button" title="删除">×</button>`;
+    row.querySelector(".memo-text").textContent = m.text;
+    memoList.appendChild(row);
+  });
+  const open = memos.filter(m => !m.done).length;
+  const badge = document.querySelector('.side-tool[data-tool="memo"] .st-badge');
+  badge.textContent = open > 99 ? "99+" : String(open);
+  badge.classList.toggle("show", open > 0);
+}
+async function loadMemos() {
+  try {
+    const data = await toolApi("/api/memos");
+    memos = Array.isArray(data.memos) ? data.memos : [];
+  } catch (e) {}
+}
+async function addMemo() {
+  const text = memoInput.value.trim();
+  if (!text) return;
+  try {
+    const res = await toolApi("/api/memos", { method: "POST", body: JSON.stringify({ text }) });
+    memos.push(res.memo);
+    memoInput.value = "";
+    renderMemos();
+  } catch (e) {}
+}
+memoInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); addMemo(); }
+});
+document.getElementById("memoAdd").onclick = addMemo;
+memoList.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const row = btn.closest(".memo-item");
+  const memo = memos.find(m => m.id === row.dataset.id);
+  if (!memo) return;
+  const act = btn.dataset.act;
+  try {
+    if (act === "del") {
+      await toolApi(`/api/memos/${memo.id}`, { method: "DELETE" });
+      memos = memos.filter(m => m.id !== memo.id);
+    } else {
+      const patch = act === "done" ? { done: !memo.done } : { pinned: !memo.pinned };
+      const res = await toolApi(`/api/memos/${memo.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+      Object.assign(memo, res.memo);
+    }
+  } catch (err) {}
+  renderMemos();
+});
+
+// ── 日历 ───────────────────────────────────────────────────
+let calCursor = new Date();
+let calNotes = new Set();
+let calLoadedMonth = "";
+let calSelected = "";
+
+const WEEK_CN = "日一二三四五六";
+function monthKeyOf(y, m) { return `${y}-${String(m + 1).padStart(2, "0")}`; }
+
+async function loadMonthNotes(y, m) {
+  const key = monthKeyOf(y, m);
+  try {
+    const data = await toolApi(`/api/journal?month=${key}`);
+    calNotes = new Set(data.dates || []);
+  } catch (e) { calNotes = new Set(); }
+  calLoadedMonth = key;
+}
+async function renderCalendar() {
+  const y = calCursor.getFullYear();
+  const m = calCursor.getMonth();
+  if (monthKeyOf(y, m) !== calLoadedMonth) await loadMonthNotes(y, m);
+  document.getElementById("calTitle").textContent = `${y}年${m + 1}月`;
+  const grid = document.getElementById("calGrid");
+  grid.innerHTML = "";
+  const offset = (new Date(y, m, 1).getDay() + 6) % 7; // 周一为第一列
+  const today = todayStr();
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m, 1 - offset + i);
+    const ds = dayStr(d);
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "cal-cell";
+    if (d.getMonth() !== m) cell.classList.add("other");
+    if (ds === today) cell.classList.add("today");
+    if (calNotes.has(ds)) cell.classList.add("note");
+    if (ds === calSelected) cell.classList.add("sel");
+    cell.dataset.day = ds;
+    cell.innerHTML = `<span>${d.getDate()}</span>`;
+    cell.onclick = () => selectDay(ds);
+    grid.appendChild(cell);
+  }
+  if (calSelected) fillPreview(calSelected);
+}
+async function fillPreview(ds) {
+  const head = document.getElementById("calPvHead");
+  const body = document.getElementById("calPvBody");
+  const d = new Date(ds + "T00:00:00");
+  const has = calNotes.has(ds);
+  head.textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 周${WEEK_CN[d.getDay()]}${has ? " · 有日记" : ""}`;
+  if (!has) { body.textContent = "这一天还没有日记喵~"; return; }
+  body.textContent = "读取中…";
+  try {
+    const data = await toolApi(`/api/journal/${ds}`);
+    body.textContent = data.text || "（空）";
+  } catch (e) { body.textContent = "日记读取失败"; }
+}
+function selectDay(ds) {
+  calSelected = ds;
+  renderCalendar();
+}
+document.getElementById("calPrev").onclick = () => {
+  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1);
+  renderCalendar();
+};
+document.getElementById("calNext").onclick = () => {
+  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1);
+  renderCalendar();
+};
+document.getElementById("calToday").onclick = () => {
+  const n = new Date();
+  calCursor = new Date(n.getFullYear(), n.getMonth(), 1);
+  selectDay(todayStr());
+};
+
+function initTools() {
+  tmLoad();
+  loadMemos().then(renderMemos);
+  renderCalendar();
+}
+
+// ── 启动 ────────────────────────────────────────────────────
+(async () => {
+  await refreshConversations();
+  if (conversations.length) {
+    await openConversation(conversations[0].id);
+  } else {
+    await newChat();
+  }
+  connectPush();
+  initTools();
+})();
+</script>
+</body>
+</html>

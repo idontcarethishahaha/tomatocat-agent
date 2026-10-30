@@ -33,6 +33,8 @@ _POLL_HEALTH_INTERVAL_S = 30
 _POLL_STALE_CHECKS = 2
 _POLL_TIMEOUT_S = 5
 _POLL_RESTART_COOLDOWN_S = 60
+# 连续失败达到该次数才告警，避免网络抖动时刷屏
+_POLL_WARN_AFTER_FAILURES = 3
 _START_RETRIES = 4
 
 _LIVE_MIN_INTERVAL_S = 1.5
@@ -106,6 +108,7 @@ class TelegramChannel(Channel):
         self._last_pending_updates = 0
         self._stale_pending_checks = 0
         self._poll_restart_lock = asyncio.Lock()
+        self._sender_lock = asyncio.Lock()
         self._next_poll_restart_at = 0.0
         self._health_check_failures = 0
         self._live: dict[str, _LiveState] = {}
@@ -226,7 +229,12 @@ class TelegramChannel(Channel):
         )
 
     def _on_polling_error(self, error: Exception) -> None:
-        logger.warning(
+        if type(error).__name__ == "Conflict":
+            logger.error(
+                "[telegram] getUpdates 冲突：同一 bot token 可能有多个实例在轮询"
+            )
+            return
+        logger.debug(
             "[telegram] 轮询网络暂时失败 (%s)，内置重试将继续",
             type(error).__name__,
         )
@@ -249,6 +257,11 @@ class TelegramChannel(Channel):
                     continue
 
                 pending = await self._probe_pending_updates()
+                if self._health_check_failures >= _POLL_WARN_AFTER_FAILURES:
+                    logger.info(
+                        "[telegram] 轮询健康检查已恢复（此前连续失败 %d 次）",
+                        self._health_check_failures,
+                    )
                 self._health_check_failures = 0
                 if pending > 0 and pending == self._last_pending_updates:
                     self._stale_pending_checks += 1
@@ -268,9 +281,23 @@ class TelegramChannel(Channel):
                 raise
             except Exception as exc:
                 self._health_check_failures += 1
-                if self._health_check_failures == 1 or self._health_check_failures % 5 == 0:
+                failures = self._health_check_failures
+                if failures == _POLL_WARN_AFTER_FAILURES:
                     logger.warning(
-                        "[telegram] 轮询健康检查暂时失败 (%s)，将在下个周期重试",
+                        "[telegram] 轮询健康检查连续失败 %d 次 (%s)，将自动重试",
+                        failures,
+                        type(exc).__name__,
+                    )
+                elif failures > _POLL_WARN_AFTER_FAILURES and failures % 10 == 0:
+                    logger.warning(
+                        "[telegram] 轮询健康检查仍未恢复，已连续失败 %d 次 (%s)",
+                        failures,
+                        type(exc).__name__,
+                    )
+                else:
+                    logger.debug(
+                        "[telegram] 健康检查失败 %d 次 (%s)",
+                        failures,
                         type(exc).__name__,
                     )
 
@@ -332,7 +359,13 @@ class TelegramChannel(Channel):
     async def send_message(self, chat_id: str, text: str) -> None:
         """发送主动消息，带超时和重试"""
         if not self._application:
-            raise RuntimeError("telegram sender is not initialized")
+            # 启动时网络抖动会导致渠道初始化失败；发送前重试一次完整启动，
+            # 否则定时任务/主动推送会永久报 "sender is not initialized"，
+            # 同时收消息也一直是断的。
+            async with self._sender_lock:
+                if not self._application:
+                    logger.info("[telegram] 发送前重新尝试启动渠道")
+                    await self.start()
         if not chat_id:
             raise ValueError("telegram chat_id is required")
 

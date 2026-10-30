@@ -113,6 +113,11 @@ allow_from = [""]
 enabled = true
 memory_window = 40
 vector_enabled = true
+# 每晚记忆整固（dream）：距上次整固满 interval_hours 且期间新增对话数达到 min_turns 时自动运行，
+# 合并重复记忆、消解前后矛盾、清理过期条目；也可在右键菜单手动触发。
+dream_enabled = true
+dream_interval_hours = 24
+dream_min_turns = 5
 
 # =============================================================================
 # MCP 服务器

@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS memory_items (
     source_ref    TEXT,
     happened_at   TEXT,
     status        TEXT NOT NULL DEFAULT 'active',
+    superseded_by TEXT,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
 );
@@ -74,6 +75,7 @@ class MemoryItem:
     source_ref: str | None = None
     happened_at: str | None = None
     status: str = "active"
+    superseded_by: str | None = None
     created_at: str = ""
     updated_at: str = ""
 
@@ -100,6 +102,7 @@ class MemoryItem:
             source_ref=row["source_ref"],
             happened_at=row["happened_at"],
             status=row["status"],
+            superseded_by=row["superseded_by"] if "superseded_by" in row.keys() else None,
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
@@ -139,6 +142,7 @@ class VectorMemoryStore:
         self._lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
         self._embedding_cache: dict[str, np.ndarray] = {}
+        self._dim_warned = False
         self._init_db()
 
     def _init_db(self) -> None:
@@ -157,6 +161,7 @@ class VectorMemoryStore:
             "source_kind": "TEXT NOT NULL DEFAULT ''",
             "confidence": "REAL NOT NULL DEFAULT 1.0",
             "source_trust": "REAL NOT NULL DEFAULT 1.0",
+            "superseded_by": "TEXT",
         }
         for name, declaration in migrations.items():
             if name not in columns:
@@ -212,11 +217,13 @@ class VectorMemoryStore:
             now = _now_iso()
 
             if row:
-                # 已存在，强化
+                # 已存在，强化；若曾被整固标记为 superseded，用户再次提起视为重新确认
                 item_id = row["id"]
                 self._conn.execute(
-                    "UPDATE memory_items SET reinforcement = reinforcement + 1, updated_at = ? WHERE id = ?",
-                    (now, item_id),
+                    "UPDATE memory_items SET reinforcement = reinforcement + 1, "
+                    "emotional_weight = MAX(emotional_weight, ?), updated_at = ?, "
+                    "status = 'active', superseded_by = NULL WHERE id = ?",
+                    (emotional_weight, now, item_id),
                 )
                 self._conn.commit()
                 updated = self._conn.execute(
@@ -245,6 +252,16 @@ class VectorMemoryStore:
             # 存 embedding
             if embedding is not None:
                 vec = np.array(embedding, dtype=np.float32)
+                if len(embedding) != self.vec_dim:
+                    logger.warning(
+                        "[memory2] embedding 维度 %d 与记忆库配置 %d 不一致，"
+                        "旧维度向量将不再参与语义检索；如需完整恢复请清空 "
+                        "memory_embeddings 后重建",
+                        len(embedding),
+                        self.vec_dim,
+                    )
+                    # 跟随当前模型维度，保证新写入的记忆能被检索到
+                    self.vec_dim = len(embedding)
                 self._conn.execute(
                     "INSERT INTO memory_embeddings (item_id, embedding, dims) VALUES (?, ?, ?)",
                     (item_id, vec.tobytes(), len(embedding)),
@@ -376,11 +393,22 @@ class VectorMemoryStore:
                         vec = np.frombuffer(vec_bytes, dtype=np.float32)
                         self._embedding_cache[item.id] = vec
 
-                    sim = _cosine_similarity(query_vec, vec)
-                    # 映射到 0-1 范围（余弦相似度范围 -1 到 1）
-                    semantic_score = (sim + 1) / 2
-                    score = semantic_score
-                    match_type = "semantic"
+                    if vec.shape[0] != query_vec.shape[0]:
+                        # 换了 embedding 模型后旧向量维度不同，跳过而不是让 numpy 报错
+                        if not self._dim_warned:
+                            self._dim_warned = True
+                            logger.warning(
+                                "[memory2] 存在维度 %d 的旧向量，与当前查询维度 %d "
+                                "不一致，已跳过这些记忆；建议清空 memory_embeddings 重建",
+                                vec.shape[0],
+                                query_vec.shape[0],
+                            )
+                    else:
+                        sim = _cosine_similarity(query_vec, vec)
+                        # 映射到 0-1 范围（余弦相似度范围 -1 到 1）
+                        semantic_score = (sim + 1) / 2
+                        score = semantic_score
+                        match_type = "semantic"
 
                 # 关键词匹配加分
                 if query_text:
@@ -396,6 +424,10 @@ class VectorMemoryStore:
                 # 强化加权
                 boost = 1.0 + min(item.reinforcement - 1, 5) * 0.05  # 最多 +25%
                 score *= boost * item.confidence * item.source_trust * _time_decay(item)
+
+                # 情绪加权：情绪越强烈的记忆越容易被想起，最多 +15%
+                if item.emotional_weight > 0:
+                    score *= 1.0 + 0.15 * (min(item.emotional_weight, 10) - 1) / 9.0
 
                 if score >= min_score:
                     hits.append(MemoryHit(item=item, score=min(score, 1.0), match_type=match_type))
@@ -420,6 +452,194 @@ class VectorMemoryStore:
                 )
             self._conn.commit()
             return cursor.rowcount == 1
+
+    # ── 整固（dream）支持 ──────────────────────────────────
+
+    def dimension_counts(self) -> dict[int, int]:
+        """统计库中各向量维度的条数，用于启动时发现模型切换导致的索引失配。"""
+        with self._lock:
+            assert self._conn is not None
+            rows = self._conn.execute(
+                "SELECT dims, COUNT(*) AS n FROM memory_embeddings GROUP BY dims"
+            ).fetchall()
+        return {int(row["dims"]): int(row["n"]) for row in rows}
+
+    def get_recent(self, days: int = 7, limit: int = 80) -> list[MemoryItem]:
+        """取最近 N 天内活跃的记忆，作为整固候选。"""
+        since = (datetime.now(_tz_utc.utc) - timedelta(days=max(days, 1))).isoformat()
+        with self._lock:
+            assert self._conn is not None
+            rows = self._conn.execute(
+                """SELECT * FROM memory_items
+                   WHERE status = 'active' AND updated_at >= ?
+                   ORDER BY updated_at DESC
+                   LIMIT ?""",
+                (since, limit),
+            ).fetchall()
+            return [MemoryItem.from_row(r) for r in rows]
+
+    def find_similar_pairs(
+        self,
+        threshold: float = 0.86,
+        limit: int = 20,
+        max_items: int = 300,
+    ) -> list[tuple[MemoryItem, MemoryItem, float]]:
+        """本地计算语义近重复的记忆对，供整固时判定合并。"""
+        with self._lock:
+            assert self._conn is not None
+            rows = self._conn.execute(
+                """SELECT mi.*, me.embedding AS _embedding
+                   FROM memory_items mi
+                   JOIN memory_embeddings me ON mi.id = me.item_id
+                   WHERE mi.status = 'active' AND me.dims = ?
+                   ORDER BY mi.updated_at DESC
+                   LIMIT ?""",
+                (self.vec_dim, max_items),
+            ).fetchall()
+
+        if len(rows) < 2:
+            return []
+
+        items = [MemoryItem.from_row(row) for row in rows]
+        matrix = np.vstack(
+            [np.frombuffer(row["_embedding"], dtype=np.float32) for row in rows]
+        )
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        norms[norms == 0.0] = 1.0
+        unit = matrix / norms
+        sims = unit @ unit.T
+
+        pairs: list[tuple[MemoryItem, MemoryItem, float]] = []
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                similarity = float(sims[i][j])
+                if similarity >= threshold:
+                    pairs.append((items[i], items[j], similarity))
+        pairs.sort(key=lambda pair: pair[2], reverse=True)
+        return pairs[:limit]
+
+    def mark_superseded(
+        self,
+        ids: list[str],
+        *,
+        superseded_by: str = "",
+        reason: str = "",
+    ) -> int:
+        """把记忆标记为被取代，保留原文以便审计，不物理删除。"""
+        changed = 0
+        with self._lock:
+            assert self._conn is not None
+            for item_id in dict.fromkeys(ids):
+                row = self._conn.execute(
+                    "SELECT * FROM memory_items WHERE id = ?", (item_id,)
+                ).fetchone()
+                if not row or row["status"] != "active":
+                    continue
+                extra: dict[str, Any] = {}
+                if row["extra_json"]:
+                    try:
+                        parsed = json.loads(row["extra_json"])
+                        if isinstance(parsed, dict):
+                            extra = parsed
+                    except Exception:
+                        extra = {}
+                if reason:
+                    extra["superseded_reason"] = reason[:200]
+                self._conn.execute(
+                    "UPDATE memory_items SET status = 'superseded', superseded_by = ?, "
+                    "extra_json = ?, updated_at = ? WHERE id = ?",
+                    (
+                        superseded_by or None,
+                        json.dumps(extra, ensure_ascii=False),
+                        _now_iso(),
+                        item_id,
+                    ),
+                )
+                changed += 1
+            self._conn.commit()
+        return changed
+
+    def update_summary(
+        self,
+        item_id: str,
+        summary: str,
+        embedding: list[float] | None = None,
+    ) -> bool:
+        """把合并后的摘要写回保留条目；摘要与现有条目撞车时放弃合并。"""
+        with self._lock:
+            assert self._conn is not None
+            row = self._conn.execute(
+                "SELECT * FROM memory_items WHERE id = ?", (item_id,)
+            ).fetchone()
+            if not row:
+                return False
+            new_hash = _content_hash(summary + "|" + row["memory_type"])
+            try:
+                self._conn.execute(
+                    "UPDATE memory_items SET summary = ?, content_hash = ?, updated_at = ? "
+                    "WHERE id = ?",
+                    (summary, new_hash, _now_iso(), item_id),
+                )
+                if embedding is not None:
+                    vec = np.array(embedding, dtype=np.float32)
+                    self._conn.execute(
+                        "DELETE FROM memory_embeddings WHERE item_id = ?", (item_id,)
+                    )
+                    self._conn.execute(
+                        "INSERT INTO memory_embeddings (item_id, embedding, dims) "
+                        "VALUES (?, ?, ?)",
+                        (item_id, vec.tobytes(), len(embedding)),
+                    )
+                    self._embedding_cache[item_id] = vec
+                self._conn.commit()
+            except sqlite3.IntegrityError:
+                self._conn.rollback()
+                logger.warning("[memory2] 合并摘要与现有记忆冲突，保留原条目 id=%s", item_id)
+                return False
+        return True
+
+    def prune_superseded(
+        self, older_than_days: int = 30, limit: int = 500
+    ) -> list[MemoryItem]:
+        """物理归档超过保留期的被取代记忆（连同向量），返回被删条目。
+
+        被取代条目只用于短期审计，长期留在库里会持续膨胀；返回删除前的
+        MemoryItem 便于调用方留档明细。
+        """
+        if older_than_days < 1:
+            return []
+        cutoff = (
+            datetime.now(_tz_utc.utc) - timedelta(days=older_than_days)
+        ).isoformat()
+        with self._lock:
+            assert self._conn is not None
+            rows = self._conn.execute(
+                """SELECT * FROM memory_items
+                   WHERE status = 'superseded' AND updated_at < ?
+                   ORDER BY updated_at ASC LIMIT ?""",
+                (cutoff, max(1, int(limit))),
+            ).fetchall()
+            if not rows:
+                return []
+            items = [MemoryItem.from_row(row) for row in rows]
+            ids = [item.id for item in items]
+            placeholders = ",".join("?" * len(ids))
+            self._conn.execute(
+                f"DELETE FROM memory_embeddings WHERE item_id IN ({placeholders})",
+                ids,
+            )
+            self._conn.execute(
+                f"DELETE FROM memory_items WHERE id IN ({placeholders})", ids
+            )
+            self._conn.commit()
+            for item_id in ids:
+                self._embedding_cache.pop(item_id, None)
+        logger.info(
+            "[memory2] 已归档 %d 条超过 %d 天的被取代记忆",
+            len(items),
+            older_than_days,
+        )
+        return items
 
     def get_all(self, memory_type: str | None = None, limit: int = 100) -> list[MemoryItem]:
         """获取所有记忆（用于调试/查看）"""

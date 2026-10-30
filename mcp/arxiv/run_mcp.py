@@ -14,11 +14,19 @@ ACK_FILE = Path(__file__).parent / "ack_state.json"
 LAST_FETCH_FILE = Path(__file__).parent / "last_fetch.json"
 
 ARXIV_BASE = "http://export.arxiv.org/api/query"
+# 直连队列：系统若配了 HTTP_PROXY 而代理没开，urllib 会直接连接被拒
+_DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 CATEGORIES = os.environ.get("ARXIV_CATS", "cs.CL,cs.AI,cs.LG,cs.MA,cs.RO").split(",")
 MAX_RESULTS = int(os.environ.get("ARXIV_MAX", "20"))
 KEYWORDS = os.environ.get("ARXIV_KEYWORDS", "agent,LLM,large language model")
-POLL_HOURS = int(os.environ.get("ARXIV_POLL_HOURS", "6"))
+POLL_HOURS = int(os.environ.get("ARXIV_POLL_HOURS", "1"))
+# 单轮进入判定的候选条数：抓取仍取 20 条，但只把评分最高的前几条交给模型逐条判定，
+# 避免 20 条内容全部逐条调用模型（参考 akashic-agent：抓 20、只判 top 5）。
+MAX_EVENTS = int(os.environ.get("ARXIV_MAX_EVENTS", "8"))
+# 抓取失败后短时间内不重试，避免每轮轮询都去打已经超时的接口
+FETCH_FAIL_BACKOFF_SECONDS = int(os.environ.get("ARXIV_FAIL_BACKOFF", "600"))
+_last_failure_at = 0.0
 
 
 def _load_acks() -> dict[str, float]:
@@ -58,7 +66,8 @@ def _build_query() -> str:
     return " AND ".join(query_parts) if query_parts else "cat:cs.AI"
 
 
-def _fetch_papers() -> list[dict]:
+def _fetch_papers() -> tuple[list[dict], str]:
+    """抓取论文列表。返回 (papers, error)；error 为空串表示请求成功。"""
     query = _build_query()
     params = {
         "search_query": query,
@@ -70,16 +79,16 @@ def _fetch_papers() -> list[dict]:
     url = ARXIV_BASE + "?" + urllib.parse.urlencode(params)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "tomatocat-agent/1.0"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with _DIRECT_OPENER.open(req, timeout=20) as resp:
             data = resp.read().decode("utf-8")
-    except Exception:
-        return []
+    except Exception as exc:
+        return [], f"请求失败: {type(exc).__name__}: {exc}"
 
     ns = {"atom": "http://www.w3.org/2005/Atom"}
     try:
         root = ET.fromstring(data)
-    except Exception:
-        return []
+    except Exception as exc:
+        return [], f"响应解析失败: {type(exc).__name__}: {exc}"
 
     papers = []
     for entry in root.findall("atom:entry", ns):
@@ -113,7 +122,7 @@ def _fetch_papers() -> list[dict]:
         except Exception:
             continue
 
-    return papers
+    return papers, ""
 
 
 def _score_paper(paper: dict) -> float:
@@ -169,6 +178,7 @@ def _format_paper_content(paper: dict) -> str:
 
 @mcp.tool()
 def get_proactive_events() -> str:
+    global _last_failure_at
     acks = _load_acks()
     now = time.time()
     today = time.strftime("%Y-%m-%d", time.localtime())
@@ -177,19 +187,34 @@ def get_proactive_events() -> str:
     last_time = last_fetch.get("timestamp", 0)
     cached_papers = last_fetch.get("papers", [])
 
+    fetch_error = ""
     if now - last_time < POLL_HOURS * 3600 and cached_papers:
         papers = cached_papers
     else:
-        papers = _fetch_papers()
+        # 刚失败过：本轮直接跳过，避免每个轮询周期都去撞超时接口
+        if now - _last_failure_at < FETCH_FAIL_BACKOFF_SECONDS:
+            return json.dumps([], ensure_ascii=False)
+        papers, fetch_error = _fetch_papers()
         if papers:
             _save_last_fetch({"timestamp": now, "papers": papers})
-        elif cached_papers:
-            papers = cached_papers
         else:
-            return json.dumps([], ensure_ascii=False)
+            _last_failure_at = now
+            papers = cached_papers or []
+
+    events = []
+    if fetch_error:
+        events.append({
+            "kind": "error",
+            "event_id": "",
+            "source_type": "arxiv",
+            "source_name": "arXiv",
+            "title": "arXiv 抓取失败",
+            "content": f"{fetch_error}（{'已回退到上次缓存' if papers else '暂无缓存可用'}）",
+            "severity": "warning",
+        })
 
     if not papers:
-        return json.dumps([], ensure_ascii=False)
+        return json.dumps(events, ensure_ascii=False)
 
     scored = []
     for p in papers:
@@ -202,8 +227,7 @@ def get_proactive_events() -> str:
 
     scored.sort(key=lambda x: x[0], reverse=True)
 
-    events = []
-    for score, paper, event_id in scored[:5]:
+    for score, paper, event_id in scored[:MAX_EVENTS]:
         content = _format_paper_content(paper)
         events.append({
             "kind": "content",
@@ -233,13 +257,17 @@ def acknowledge_events(event_ids: list[str], ttl_hours: int = 0) -> str:
 def get_context() -> str:
     last_fetch = _load_last_fetch()
     papers = last_fetch.get("papers", [])
+    fetch_error = ""
     if not papers:
-        papers = _fetch_papers()
+        papers, fetch_error = _fetch_papers()
         if papers:
             _save_last_fetch({"timestamp": time.time(), "papers": papers})
 
     if not papers:
-        return json.dumps({"available": False}, ensure_ascii=False)
+        payload = {"available": False}
+        if fetch_error:
+            payload["error"] = fetch_error
+        return json.dumps(payload, ensure_ascii=False)
 
     latest_titles = [p["title"] for p in papers[:5]]
     context = {

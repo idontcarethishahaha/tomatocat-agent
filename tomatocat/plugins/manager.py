@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import importlib.util
 import inspect
@@ -15,6 +16,9 @@ from .decorators import ToolInfo, _tool_registry, get_tool_definition
 
 logger = logging.getLogger(__name__)
 
+# 单条工具结果的字符上限（约 ~25K tokens），防止大文件/长网页撑爆当轮上下文
+_MAX_TOOL_RESULT_CHARS = 100_000
+
 
 class PluginManager:
     def __init__(
@@ -24,10 +28,12 @@ class PluginManager:
         event_bus: Any,
         session_manager: Any,
         memory: Any = None,
+        tool_timeout_seconds: float = 60.0,
     ) -> None:
         self.plugins_dir = Path(plugins_dir)
         self.workspace = Path(workspace)
         self.event_bus = event_bus
+        self.tool_timeout_seconds = max(0.05, float(tool_timeout_seconds))
         self.session_manager = session_manager
         self.memory = memory
         self.proactive = None
@@ -92,10 +98,28 @@ class PluginManager:
         self._plugins[plugin_id] = plugin_instance
 
         new_tools = _tool_registry[before_count:]
+        registered: list[str] = []
         for tool_info in new_tools:
             tool_info.plugin_id = plugin_id
+            existing = self._tools.get(tool_info.name)
+            if existing is not None and existing.plugin_id != plugin_id:
+                logger.error(
+                    "[plugin] 工具名冲突: %s 已由 %s 注册，忽略来自 %s 的同名工具",
+                    tool_info.name,
+                    existing.plugin_id,
+                    plugin_id,
+                )
+                continue
             self._tools[tool_info.name] = tool_info
-            logger.info("[plugin] 工具已注册: %s (来自 %s)", tool_info.name, plugin_id)
+            registered.append(tool_info.name)
+
+        if registered:
+            logger.info(
+                "[plugin] 工具已注册: %s × %d (%s)",
+                plugin_id,
+                len(registered),
+                ", ".join(registered),
+            )
 
         logger.info("[plugin] 插件已加载: %s", plugin_id)
 
@@ -148,32 +172,65 @@ class PluginManager:
 
         # MCP 工具（plugin_id="mcp"）直接调用，不需要插件实例
         if tool_info.plugin_id == "mcp":
-            try:
-                result = tool_info.func(None, **call_kwargs)
-                if hasattr(result, "__await__"):
-                    result = await result
-                return str(result) if result is not None else ""
-            except Exception as e:
-                logger.error("MCP工具执行失败 %s: %s", tool_name, e)
-                return f"工具执行出错: {e}"
+            return await self._execute_with_guard(
+                tool_name,
+                lambda: tool_info.func(None, **call_kwargs),
+                "MCP工具执行失败",
+            )
 
         plugin = self._plugins.get(tool_info.plugin_id or "")
         if plugin is None:
             return f"错误：工具 '{tool_name}' 所属插件未找到"
 
+        return await self._execute_with_guard(
+            tool_name,
+            lambda: tool_info.func(plugin, None, **call_kwargs),
+            "工具执行失败",
+        )
+
+    async def _execute_with_guard(
+        self,
+        tool_name: str,
+        invoke: Any,
+        error_prefix: str,
+    ) -> str:
+        """带超时与结果截断的工具执行入口。"""
         try:
-            result = tool_info.func(plugin, None, **call_kwargs)
+            result = invoke()
             if hasattr(result, "__await__"):
-                result = await result
-            return str(result) if result is not None else ""
+                result = await asyncio.wait_for(
+                    result, timeout=self.tool_timeout_seconds
+                )
+        except asyncio.TimeoutError:
+            logger.warning(
+                "[tool] 工具执行超时 %s（>%gs）", tool_name, self.tool_timeout_seconds
+            )
+            return (
+                f"工具执行超时（{self.tool_timeout_seconds:g}s），本调用已中止。"
+                "请换用其他方法，或向用户说明情况。"
+            )
         except Exception as e:
-            logger.error("工具执行失败 %s: %s", tool_name, e)
+            logger.error("%s %s: %s", error_prefix, tool_name, e)
             return f"工具执行出错: {e}"
+
+        text = str(result) if result is not None else ""
+        if len(text) > _MAX_TOOL_RESULT_CHARS:
+            original_len = len(text)
+            text = (
+                text[:_MAX_TOOL_RESULT_CHARS]
+                + f"\n...[结果已截断，原始长度 {original_len} 字符，"
+                f"超出上限 {_MAX_TOOL_RESULT_CHARS}]"
+            )
+            logger.warning(
+                "[tool] 工具结果过长 %s original=%d", tool_name, original_len
+            )
+        return text
 
     def register_mcp_tools(self, mcp_client: Any) -> None:
         from .decorators import ToolInfo
 
         tools = mcp_client.get_tools()
+        by_server: dict[str, list[str]] = {}
         for mcp_tool in tools:
             tool_name = mcp_tool.name
 
@@ -188,7 +245,17 @@ class PluginManager:
                 plugin_id="mcp",
             )
             self._tools[tool_name] = tool_info
-            logger.info("[plugin] MCP工具已注册: %s", tool_name)
+            server = tool_name[4:].split("__", 1)[0] if tool_name.startswith("mcp_") else "mcp"
+            by_server.setdefault(server, []).append(tool_name)
+
+        for server, names in by_server.items():
+            short_names = ", ".join(name.split("__", 1)[-1] for name in names)
+            logger.info(
+                "[plugin] MCP工具已注册: %s × %d (%s)",
+                server,
+                len(names),
+                short_names,
+            )
 
     @property
     def plugins(self) -> dict[str, Plugin]:

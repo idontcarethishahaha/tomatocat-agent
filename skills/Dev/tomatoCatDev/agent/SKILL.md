@@ -16,12 +16,20 @@ Agent 是 TomatoCat 的编排层，不承载具体记账、搜索或文件业务
 tomatocat/agent/
 ├─ agent.py                         # 主循环与上下文
 ├─ llm.py                           # LLM provider、重试、thinking
+├─ skills.py                        # SkillsLoader：技能加载、路由与摘要注入
 ├─ subagent.py                      # 单个子 Agent 循环
 ├─ background/
 │  ├─ subagent_manager.py           # spawn、取消、状态、回调
 │  └─ subagent_profiles.py          # research/scripting/general
 └─ policies/delegation.py           # 是否委派、profile 决策
 ```
+
+>`tomatocat/lifecycle/` 提供 `TurnLifecycle` 回合钩子（BeforeTurn / BeforeReasoning / PromptRender / BeforeStep / AfterStep / AfterReasoning / AfterTurn），本质是挂在 EventBus 上的一组事件订阅，Agent 循环在对应节点触发。`tomatocat/observe_ctx.py` 的 `current_turn_id`（ContextVar）用于让跨任务的观察者拿到当前 turn_id。
+
+## 与其他模块的接口
+
+- **记忆**：Agent 持有 `DefaultMemoryEngine`（见 `tomatocat/plugins/default_memory/engine.py`），通过抽象接口调用 —— 检索用 `memory.query(MemoryQuery(text, intent, scope, limit))`，写入/整合用 `extract_and_pending` / `tick_conversation` / `consolidate`，上下文与日记用 `get_context_block` / `add_journal_entry`。抽象类型定义在 `tomatocat/core/memory/engine.py`。
+- **技能**：首轮用 `skills_loader.build_skills_summary()` / `get_always_skills()` 注入系统提示，路由匹配用 `load_routed_skills(text)`。
 
 ## 文件职责
 
@@ -38,9 +46,9 @@ tomatocat/agent/
 ```text
 InboundMessage
  → SessionManager.get_or_create(session_key)
- → TurnStartEvent
+ → TurnStartEvent / BeforeTurnCtx
  → _build_system_with_memory()
- → memory.search() / RetrievalCompleted
+ → memory.query(MemoryQuery) / RetrievalCompleted
  → LLM chat completion
  → tool safety → loop guard
  → PluginManager.execute_tool()

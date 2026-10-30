@@ -37,6 +37,8 @@ class ToolCall:
     id: str
     name: str
     arguments: dict[str, Any] = field(default_factory=dict)
+    # 参数解析失败时记录原因；非空表示本次调用不可执行
+    arguments_error: str | None = None
 
 
 @dataclass
@@ -148,15 +150,29 @@ class LLMProvider:
         tool_calls: list[ToolCall] = []
         if message.tool_calls:
             for tc in message.tool_calls:
+                arguments_error = None
                 try:
-                    args = json.loads(tc.function.arguments) if tc.function.arguments else {}
-                except json.JSONDecodeError:
+                    raw_arguments = tc.function.arguments
+                    if isinstance(raw_arguments, dict):
+                        args = raw_arguments
+                    elif raw_arguments:
+                        args = json.loads(raw_arguments)
+                    else:
+                        args = {}
+                    if not isinstance(args, dict):
+                        arguments_error = (
+                            f"参数不是 JSON 对象（实际为 {type(args).__name__}）"
+                        )
+                        args = {}
+                except (json.JSONDecodeError, TypeError) as exc:
                     args = {}
+                    arguments_error = f"参数解析失败: {exc}"
                     logger.warning("工具调用参数解析失败: %s", tc.function.arguments)
                 tool_calls.append(ToolCall(
                     id=tc.id,
                     name=tc.function.name,
                     arguments=args,
+                    arguments_error=arguments_error,
                 ))
 
         prompt, completion, cached = _extract_usage(response.usage)

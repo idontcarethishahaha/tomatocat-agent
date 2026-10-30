@@ -242,3 +242,285 @@ def test_shutdown_continues_after_cleanup_error():
     }
     asyncio.run(_shutdown_context(ctx))
     assert calls == ["dashboard", "mcp", "lock"]
+
+
+def test_tool_arguments_parse_error_skips_execution():
+    class LLM:
+        async def chat(self, **_kwargs):
+            return LLMResponse(tool_calls=[
+                ToolCall("one", "read_file", {}, arguments_error="JSON 解析失败: bad"),
+            ])
+
+    calls: list[str] = []
+
+    class PluginManagerStub:
+        def get_all_tools(self):
+            return []
+
+        async def execute_tool(self, name, _args, **_kwargs):
+            calls.append(name)
+            return "executed"
+
+    async def scenario():
+        agent = _agent_shell(LLM())
+        agent.plugin_manager = PluginManagerStub()
+        await agent.handle_message("desktop:test", "run", "desktop")
+        session = agent.session_manager.get("desktop:test")
+        results = [m for m in session.messages if m.role == "tool"]
+        assert calls == []
+        assert results and results[0].content.startswith("[tool_arguments_invalid]")
+        await agent.event_bus.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_iteration_exhaustion_closes_history_with_assistant():
+    class LLM:
+        async def chat(self, **_kwargs):
+            return LLMResponse(tool_calls=[
+                ToolCall("one", "read_file", {"path": "x"}),
+            ])
+
+    class PluginManagerStub:
+        def get_all_tools(self):
+            return []
+
+        async def execute_tool(self, _name, _args, **_kwargs):
+            return "ok"
+
+    async def scenario():
+        agent = _agent_shell(LLM())
+        agent.plugin_manager = PluginManagerStub()
+        agent._check_tool_loop = lambda *_args: (False, "")
+        await agent.handle_message("desktop:test", "loop", "desktop")
+        session = agent.session_manager.get("desktop:test")
+        assert session.messages[-1].role == "assistant"
+        assert "卡住了" in (session.messages[-1].content or "")
+        await agent.event_bus.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_tool_timeout_returns_placeholder_result():
+    from tomatocat.plugins.decorators import ToolInfo
+    from tomatocat.plugins.manager import PluginManager
+
+    async def scenario():
+        manager = PluginManager(
+            plugins_dir=Path("."),
+            workspace=Path("."),
+            event_bus=None,
+            session_manager=None,
+            tool_timeout_seconds=0.05,
+        )
+        manager._tools["slow"] = ToolInfo(
+            name="slow",
+            func=lambda *_a, **_k: asyncio.sleep(1),
+            plugin_id="mcp",
+        )
+        result = await manager.execute_tool("slow", {})
+        assert "超时" in result
+
+    asyncio.run(scenario())
+
+
+def test_tool_result_is_truncated_at_limit():
+    from tomatocat.plugins.decorators import ToolInfo
+    from tomatocat.plugins.manager import PluginManager
+
+    async def scenario():
+        manager = PluginManager(
+            plugins_dir=Path("."),
+            workspace=Path("."),
+            event_bus=None,
+            session_manager=None,
+        )
+        manager._tools["big"] = ToolInfo(
+            name="big",
+            func=lambda *_a, **_k: "x" * 100_050,
+            plugin_id="mcp",
+        )
+        result = await manager.execute_tool("big", {})
+        assert "结果已截断" in result
+        assert len(result) < 100_100
+
+    asyncio.run(scenario())
+
+
+def test_tool_schema_preserves_string_annotations():
+    import typing
+
+    from tomatocat.plugins.decorators import _derive_params_schema
+
+    def sample(count: "int" = 8, flag: "bool" = True, names: "list[str]" = None):
+        pass
+
+    def sample_optional(limit: typing.Optional[int] = None):
+        pass
+
+    schema = _derive_params_schema(sample)
+    assert schema["properties"]["count"]["type"] == "integer"
+    assert schema["properties"]["flag"]["type"] == "boolean"
+    assert schema["properties"]["names"]["type"] == "array"
+    assert _derive_params_schema(sample_optional)["properties"]["limit"]["type"] == "integer"
+
+
+def test_blocked_tool_risk_prevents_execution():
+    class LLM:
+        async def chat(self, **_kwargs):
+            return LLMResponse(tool_calls=[ToolCall("one", "read_file", {"path": "x"})])
+
+    calls: list[str] = []
+
+    class PluginManagerStub:
+        def get_all_tools(self):
+            return []
+
+        def get_tool(self, _name):
+            return SimpleNamespace(risk="read-write")
+
+        async def execute_tool(self, name, _args, **_kwargs):
+            calls.append(name)
+            return "executed"
+
+    async def scenario():
+        agent = _agent_shell(LLM())
+        agent.plugin_manager = PluginManagerStub()
+        agent.config.agent.blocked_tool_risks = ["read-write"]
+        await agent.handle_message("desktop:test", "帮我读一下这个文件内容", "desktop")
+        session = agent.session_manager.get("desktop:test")
+        results = [m for m in session.messages if m.role == "tool"]
+        assert calls == []
+        assert results and "已被配置禁用" in (results[0].content or "")
+        await agent.event_bus.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_failed_turn_rolls_back_history():
+    class LLM:
+        async def chat(self, **_kwargs):
+            raise RuntimeError("boom")
+
+    async def scenario():
+        agent = _agent_shell(LLM())
+        session = agent.session_manager.get_or_create("desktop:test")
+        before = list(session.messages)
+        with pytest.raises(RuntimeError):
+            await agent.handle_message("desktop:test", "帮我整理一下今天的待办事项", "desktop")
+        assert session.messages == before
+        await agent.event_bus.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_duplicate_tool_names_are_not_silently_overridden(tmp_path):
+    from tomatocat.plugins.manager import PluginManager
+
+    def make_plugin(folder: str, tool_name: str) -> None:
+        plugin_dir = tmp_path / folder
+        plugin_dir.mkdir()
+        (plugin_dir / "plugin.py").write_text(
+            "from tomatocat.plugins.base import Plugin\n"
+            "from tomatocat.plugins.decorators import tool\n\n"
+            "class P(Plugin):\n"
+            "    name = 'p'\n\n"
+            f"@tool('{tool_name}')\n"
+            "async def dup(self, event=None) -> str:\n"
+            "    return 'x'\n",
+            encoding="utf-8",
+        )
+
+    make_plugin("a", "dup")
+    make_plugin("b", "dup")
+
+    async def scenario():
+        manager = PluginManager(tmp_path, tmp_path, event_bus=None, session_manager=None)
+        await manager.load_all()
+        info = manager.get_tool("dup")
+        assert info is not None
+        # 先注册者保留，后来者被忽略并记录错误日志
+        assert info.plugin_id == "a"
+        assert len(manager.get_all_tools()) == 1
+
+    asyncio.run(scenario())
+
+
+def test_lazy_tool_selection_limits_injected_tools():
+    agent = _agent_shell(SimpleNamespace())
+    agent.config.agent.lazy_tool_loading = True
+    agent.config.agent.always_on_tools = ["memory_search"]
+    agent._unlocked_tools = {}
+    all_tools = [
+        {"function": {"name": name, "description": ""}}
+        for name in ("memory_search", "shell", "web_search")
+    ]
+
+    selected = agent._select_tools("desktop:test", all_tools)
+    names = {tool["function"]["name"] for tool in selected}
+
+    # 只注入常驻工具 + tool_search，未加载工具只出现在 tool_search 的描述里
+    assert names == {"memory_search", "tool_search"}
+    assert "shell" in selected[-1]["function"]["description"]
+
+
+def test_tool_search_unlocks_tools_for_next_iteration():
+    agent = _agent_shell(SimpleNamespace())
+    agent.config.agent.lazy_tool_loading = True
+    agent.config.agent.always_on_tools = ["memory_search"]
+    agent._unlocked_tools = {}
+    agent.plugin_manager = SimpleNamespace(
+        get_all_tools=lambda: [
+            {"function": {"name": name, "description": desc}}
+            for name, desc in (
+                ("memory_search", "搜索记忆"),
+                ("shell", "执行 shell 命令"),
+                ("web_search", "网页搜索"),
+            )
+        ]
+    )
+    all_tools = agent.plugin_manager.get_all_tools()
+
+    result = agent._run_tool_search("desktop:test", {"query": "select:shell"})
+    assert "已解锁" in result and "shell" in result
+
+    names = {tool["function"]["name"] for tool in agent._select_tools("desktop:test", all_tools)}
+    assert "shell" in names
+    assert "web_search" not in names
+
+
+def test_unloaded_tool_call_is_not_executed():
+    calls: list[str] = []
+
+    class LLM:
+        def __init__(self):
+            self.count = 0
+
+        async def chat(self, **_kwargs):
+            self.count += 1
+            if self.count == 1:
+                return LLMResponse(tool_calls=[ToolCall("one", "shell", {"command": "ls"})])
+            return LLMResponse(content="done")
+
+    class PluginManagerStub:
+        def get_all_tools(self):
+            return [{"function": {"name": "shell", "description": "执行 shell 命令"}}]
+
+        async def execute_tool(self, name, _args, **_kwargs):
+            calls.append(name)
+            return "executed"
+
+    async def scenario():
+        agent = _agent_shell(LLM())
+        agent.config.agent.lazy_tool_loading = True
+        agent.config.agent.always_on_tools = ["memory_search"]
+        agent._unlocked_tools = {}
+        agent.plugin_manager = PluginManagerStub()
+        await agent.handle_message("desktop:test", "run", "desktop")
+        session = agent.session_manager.get("desktop:test")
+        results = [m for m in session.messages if m.role == "tool"]
+        assert calls == []
+        assert results and results[0].content.startswith("[tool_not_loaded]")
+        await agent.event_bus.aclose()
+
+    asyncio.run(scenario())

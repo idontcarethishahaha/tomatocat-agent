@@ -60,6 +60,14 @@ class SchedulerPlugin(Plugin):
     def _get_channel_chat_id(self, channel: str = "", chat_id: str = "") -> tuple[str, str]:
         ch = channel or self._default_channel
         cid = chat_id or self._default_chat_id
+        # 模型有时会把 session_key 当 chat_id（telegram:8824… / scheduler:xxx），
+        # 直接落库会导致任务触发时 Chat not found，这里统一清洗。
+        if ch and cid.startswith(ch + ":"):
+            cid = cid[len(ch) + 1 :]
+        if ch == "web" and ":" in cid:
+            cid = cid.split(":", 1)[0]
+        if cid.startswith(("scheduler:", "telegram:", "web:", "qq:", "cli:")):
+            cid = self._default_chat_id
         return ch, cid
 
     def _format_time(self, dt: datetime, tz_name: str | None = None) -> str:

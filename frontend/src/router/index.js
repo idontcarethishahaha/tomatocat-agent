@@ -33,6 +33,12 @@ const routes = [
     meta: { title: '检查点', icon: 'RefreshLeft' },
   },
   {
+    path: '/observe',
+    name: 'Observability',
+    component: () => import('../views/Observability.vue'),
+    meta: { title: '可观测性', icon: 'TrendCharts' },
+  },
+  {
     path: '/files',
     name: 'Files',
     component: () => import('../views/Files.vue'),
