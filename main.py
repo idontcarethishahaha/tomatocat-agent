@@ -34,6 +34,22 @@ for _stream in (sys.stdout, sys.stderr):
     if _stream is not None and (_stream.encoding or "").lower() in ("gbk", "cp936"):
         _stream.reconfigure(encoding="utf-8")
 
+# 打包版（PyInstaller 冻结）没有 python.exe，MCP 抓取服务器改用自身 exe 启动：
+#   backend.exe --run-mcp-server arxiv
+# 脚本随 mcp 目录一起打入 _internal/mcp，这里用 runpy 直接执行。
+# 必须在日志初始化之前处理，避免任何日志写到 stdout 污染 MCP 协议。
+if "--run-mcp-server" in sys.argv:
+    import runpy
+
+    _idx = sys.argv.index("--run-mcp-server")
+    _name = sys.argv[_idx + 1] if _idx + 1 < len(sys.argv) else ""
+    _script = Path(getattr(sys, "_MEIPASS", ROOT)) / "mcp" / _name / "run_mcp.py"
+    if not _script.exists():
+        sys.stderr.write(f"找不到 MCP 服务器脚本: {_script}\n")
+        sys.exit(2)
+    runpy.run_path(str(_script), run_name="__main__")
+    sys.exit(0)
+
 # Fixedsys 是 Windows 点阵字体（.fon），DirectWrite 无法创建 FontFace，
 # Qt 会回退到其他等宽字体并打印 qt.qpa.fonts 警告。仅屏蔽这一类噪音日志，
 # 不影响其他 Qt 日志；必须在 Qt 初始化前设置。
@@ -70,6 +86,72 @@ def _setup_logging(workspace: Path | None = None) -> None:
 
 _setup_logging()
 logger = logging.getLogger("tomatocat")
+
+# 打包版首次启动时工作区是空的，主动推送所需的两个配置文件不存在，
+# 引擎会静默跳过抓取。这里按打包版的实际路径补齐，开发态已有配置不受影响。
+_DEFAULT_RSS_FEEDS = (
+    "量子位|https://www.qbitai.com/feed|AI\n"
+    "少数派|https://sspai.com/feed|科技\n"
+    "IT之家|https://www.ithome.com/rss/|科技\n"
+    "HackerNews|https://hnrss.org/frontpage|技术"
+)
+_DEFAULT_RSS_KEYWORDS = "AI,人工智能,大模型,机器学习,深度学习,LLM,Agent,自动化,开源"
+
+
+def _seed_proactive_defaults(workspace: Path) -> None:
+    """打包版补齐 mcp_servers.json / proactive_sources.json（仅在文件缺失时写入）"""
+    if not getattr(sys, "frozen", False):
+        return
+
+    base_env = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+
+    mcp_path = workspace / "mcp_servers.json"
+    if not mcp_path.exists():
+        payload = {
+            "servers": {
+                name: {
+                    "command": [sys.executable, "--run-mcp-server", name],
+                    "env": {
+                        **base_env,
+                        "MCP_STATE_DIR": str(workspace / "mcp_state" / name),
+                        **extra,
+                    },
+                }
+                for name, extra in (
+                    ("arxiv", {}),
+                    (
+                        "rss",
+                        {
+                            "RSS_FEEDS": _DEFAULT_RSS_FEEDS,
+                            "RSS_KEYWORDS": _DEFAULT_RSS_KEYWORDS,
+                            "RSS_POLL_HOURS": "1",
+                            "RSS_MAX_EVENTS": "5",
+                        },
+                    ),
+                )
+            }
+        }
+        mcp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        logger.info("已生成默认 MCP 配置: %s", mcp_path)
+
+    sources_path = workspace / "proactive_sources.json"
+    if not sources_path.exists():
+        sources = {
+            "sources": [
+                {
+                    "name": name,
+                    "enabled": True,
+                    "channel": "content",
+                    "server": name,
+                    "get_tool": "get_proactive_events",
+                    "ack_tool": "acknowledge_events",
+                    "poll_interval_seconds": 600,
+                }
+                for name in ("arxiv", "rss")
+            ]
+        }
+        sources_path.write_text(json.dumps(sources, ensure_ascii=False, indent=2), encoding="utf-8")
+        logger.info("已生成默认主动推送配置: %s", sources_path)
 
 
 def _make_channel_sender(channels: list):
@@ -806,6 +888,9 @@ def main() -> None:
         workspace = Path(workspace_value)
     ready_file = Path(ready_value) if ready_value else None
     _NO_DASHBOARD = _has_flag(args, "--no-dashboard")
+
+    workspace.mkdir(parents=True, exist_ok=True)
+    _seed_proactive_defaults(workspace)
 
     if _has_flag(args, "jobs"):
         from tomatocat.task_store import TaskStore

@@ -30,6 +30,8 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
+from ..games.gomoku import CAT, EMPTY, HUMAN, Board, GomokuAI
+from ..proactive.reminders import LocalReminders
 from .base import Channel
 
 logger = logging.getLogger(__name__)
@@ -398,6 +400,7 @@ class WebChannel(Channel):
         timer_file = ws_root / "tomato_timer_state.json"
         memo_file = ws_root / "memos.json"
         journal_dir = ws_root / "memory" / "journal"
+        reminder_service = LocalReminders(ws_root)
 
         def _read_json(path: Path, default: Any) -> Any:
             try:
@@ -531,6 +534,59 @@ class WebChannel(Channel):
                     "date": parsed.isoformat(),
                     "text": path.read_text(encoding="utf-8", errors="replace"),
                 }
+            )
+
+        # ── 本地提醒：待办拖欠 / 生日 / 节日 ─────────────────────
+        @app.get("/api/reminders")
+        async def get_reminders() -> JSONResponse:
+            return JSONResponse(reminder_service.snapshot())
+
+        @app.post("/api/reminders/settings")
+        async def save_reminder_settings(payload: dict | None = None) -> JSONResponse:
+            return JSONResponse(reminder_service.update_settings(payload or {}))
+
+        @app.post("/api/reminders/birthdays")
+        async def add_birthday(payload: dict | None = None) -> JSONResponse:
+            entry = reminder_service.add_birthday(payload or {})
+            if not entry:
+                return JSONResponse({"error": "invalid birthday"}, status_code=400)
+            return JSONResponse({"birthday": entry, **reminder_service.snapshot()})
+
+        @app.delete("/api/reminders/birthdays/{birthday_id}")
+        async def delete_birthday(birthday_id: str) -> JSONResponse:
+            ok = reminder_service.delete_birthday(birthday_id)
+            return JSONResponse({"ok": ok, **reminder_service.snapshot()})
+
+        # ── 小游戏：和猫猫下五子棋 ─────────────────────────────
+        # 无状态接口：前端把整盘棋传上来，AI 想一步再返回
+        @app.post("/api/games/gomoku/move")
+        def gomoku_move(payload: dict | None = None) -> JSONResponse:
+            body = payload or {}
+            raw = body.get("board")
+            board = Board()
+            if not isinstance(raw, list) or len(raw) != board.size:
+                return JSONResponse({"error": "invalid board"}, status_code=400)
+            for y, row in enumerate(raw):
+                if not isinstance(row, list) or len(row) != board.size:
+                    return JSONResponse({"error": "invalid board"}, status_code=400)
+                for x, value in enumerate(row):
+                    if value not in (EMPTY, HUMAN, CAT):
+                        return JSONResponse({"error": "invalid board"}, status_code=400)
+                    if value:
+                        board.place(x, y, int(value))
+
+            outcome = board.outcome()
+            if outcome:
+                return JSONResponse({"move": None, "outcome": outcome})
+
+            move = GomokuAI(
+                board, difficulty=str(body.get("difficulty") or "normal")
+            ).choose()
+            if move:
+                board.place(move[0], move[1], CAT)
+            outcome = board.outcome()
+            return JSONResponse(
+                {"move": list(move) if move else None, "outcome": outcome}
             )
 
         @app.post("/api/chat")

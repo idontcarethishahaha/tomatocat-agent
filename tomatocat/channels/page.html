@@ -494,6 +494,86 @@
     word-break: break-word; max-height: 260px; overflow-y: auto;
     background: #fff; border: 1px solid #efece2; border-radius: 10px; padding: 10px 12px;
   }
+
+  /* 玩游戏 */
+  .gm-back {
+    display: flex; align-items: center; gap: 4px; margin: -2px 0 10px;
+    font-size: 12.5px; color: #8a8a80;
+  }
+  .gm-back:hover { color: #55554f; }
+  .gm-lobby { display: flex; flex-direction: column; gap: 10px; }
+  .gm-card {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px;
+    background: #fff; border: 1px solid #e8e4da; border-radius: 14px; text-align: left;
+    transition: transform .12s, border-color .12s;
+  }
+  .gm-card:hover { transform: translateY(-1px); border-color: #e4bfa8; }
+  .gm-card .gm-ico {
+    width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px;
+    background: #fdf1e7; display: grid; place-items: center;
+  }
+  .gm-card .gm-ico svg { width: 22px; height: 22px; color: #c4764f; }
+  .gm-card b { display: block; font-size: 14.5px; color: #2c2c28; }
+  .gm-card small { display: block; margin-top: 3px; font-size: 12px; color: #a5a094; }
+  .gm-card .gm-go { margin-left: auto; color: #c6c1b4; font-size: 16px; }
+  .gm-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .gm-diff {
+    flex: 1; padding: 7px 0; border-radius: 10px; background: #fff;
+    border: 1px solid #e8e4da; font-size: 12.5px; color: #6a6459;
+  }
+  .gm-diff:hover { background: #f7f4ee; }
+  .gm-ghost {
+    padding: 7px 12px; border-radius: 10px; background: #fff;
+    border: 1px solid #e8e4da; font-size: 12.5px; color: #6a6459;
+  }
+  .gm-ghost:hover { background: #f7f4ee; }
+  .gm-board {
+    padding: 8px; background: #FFFDF4; border: 1px solid #e8e4da; border-radius: 16px;
+  }
+  #gmCanvas {
+    display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: 12px;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .gm-status { min-height: 20px; margin-top: 10px; text-align: center; font-size: 13px; color: #6a6459; }
+  .gm-legend { display: flex; justify-content: center; gap: 14px; margin-top: 6px; font-size: 11.5px; color: #a5a094; }
+  .gm-legend i {
+    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    margin-right: 4px; vertical-align: -1px;
+  }
+
+  /* 生日 / 节日 / 待办提醒 */
+  .rem-block { margin-top: 14px; border-top: 1px dashed #eae5d9; padding-top: 12px; }
+  .rem-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .rem-date { display: flex; gap: 6px; align-items: center; }
+  .rem-num {
+    width: 56px; padding: 7px 8px; border: 1px solid #e4e1d8; border-radius: 10px;
+    background: #fff; outline: none; font-size: 13px; text-align: center;
+  }
+  .rem-sel {
+    flex: 1; padding: 7px 8px; border: 1px solid #e4e1d8; border-radius: 10px;
+    background: #fff; outline: none; font-size: 13px; color: #4a463c;
+  }
+  .rem-list { display: flex; flex-direction: column; gap: 6px; }
+  .rem-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: #fff; border: 1px solid #efece2; border-radius: 10px;
+    font-size: 13px; color: #4a463c;
+  }
+  .rem-item small { color: #a5a094; font-size: 11.5px; }
+  .rem-del {
+    margin-left: auto; width: 22px; height: 22px; border-radius: 6px;
+    color: #c0bbb0; font-size: 15px; line-height: 1;
+  }
+  .rem-del:hover { background: #f3eee6; color: #e2543a; }
+  .rem-setting {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 0; font-size: 12.5px; color: #6a6459;
+  }
+  .rem-days {
+    width: 52px; padding: 4px 6px; border: 1px solid #e4e1d8; border-radius: 8px;
+    text-align: center; font-size: 12.5px;
+  }
+  .rem-tip { margin-top: 6px; font-size: 11.5px; color: #a5a094; }
 </style>
 </head>
 <body>
@@ -527,6 +607,15 @@
         <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>
       </svg>
       <span class="st-label">日历</span>
+    </button>
+    <button class="side-tool" type="button" data-tool="games">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <rect x="2.5" y="7" width="19" height="11" rx="4.5"/>
+        <path d="M7.5 10.5v4M5.5 12.5h4"/>
+        <circle cx="16.5" cy="11.5" r="1.1" fill="currentColor" stroke="none"/>
+        <circle cx="18.5" cy="13.8" r="1.1" fill="currentColor" stroke="none"/>
+      </svg>
+      <span class="st-label">玩游戏</span>
     </button>
   </div>
   <div class="conv-list" id="convList"></div>
@@ -636,6 +725,67 @@
       <div class="cal-preview">
         <div class="cal-pv-head" id="calPvHead">选择一个有日记的日期查看</div>
         <div class="cal-pv-body" id="calPvBody">点日期可以查看当天的日记喵~</div>
+      </div>
+      <div class="rem-block">
+        <div class="pane-title">🎂 生日 / 纪念日</div>
+        <div class="rem-form">
+          <input class="line-input" id="remName" placeholder="名字或称呼，比如「妈妈」" maxlength="24">
+          <div class="rem-date">
+            <input class="rem-num" id="remMonth" type="number" min="1" max="12" placeholder="月">
+            <input class="rem-num" id="remDay" type="number" min="1" max="31" placeholder="日">
+            <select class="rem-sel" id="remType">
+              <option value="solar">公历</option>
+              <option value="lunar">农历</option>
+            </select>
+            <button class="mini-add" id="remAdd" type="button" aria-label="添加生日">+</button>
+          </div>
+        </div>
+        <div id="remList" class="rem-list"></div>
+      </div>
+      <div class="rem-block">
+        <div class="pane-title">🔔 提醒设置</div>
+        <div class="rem-setting">
+          <span>待办拖欠提醒</span>
+          <label class="switch"><input type="checkbox" id="remTodoOn"><span class="slider"></span></label>
+        </div>
+        <div class="rem-setting">
+          <span>超过 <input class="rem-days" id="remTodoDays" type="number" min="1" max="60"> 天没做完就提醒</span>
+        </div>
+        <div class="rem-setting">
+          <span>生日 / 节日祝福</span>
+          <label class="switch"><input type="checkbox" id="remFestOn"><span class="slider"></span></label>
+        </div>
+        <div class="rem-tip" id="remTip">今天：—</div>
+      </div>
+    </section>
+    <section class="pane" data-pane="games">
+      <div class="gm-lobby" id="gmLobby">
+        <button class="gm-card" type="button" id="gmGomoku">
+          <span class="gm-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <rect x="3" y="3" width="18" height="18" rx="3"/>
+              <path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>
+            </svg>
+          </span>
+          <span>
+            <b>五子棋</b>
+            <small>和猫猫下一局，赢了它可不高兴喵~</small>
+          </span>
+          <span class="gm-go">›</span>
+        </button>
+      </div>
+      <div id="gmView" hidden>
+        <button class="gm-back" type="button" id="gmBack">‹ 返回游戏大厅</button>
+        <div class="gm-toolbar">
+          <button class="gm-diff" type="button" id="gmDiff">难度 · 普通</button>
+          <button class="gm-ghost" type="button" id="gmRestart">↺ 重新开始</button>
+        </div>
+        <div class="gm-board"><canvas id="gmCanvas"></canvas></div>
+        <div class="gm-status" id="gmStatus">轮到你啦，点棋盘落子喵~</div>
+        <div class="gm-legend">
+          <span><i style="background:#F5C08A;border:1px solid #C46B4E"></i>橙子是你</span>
+          <span><i style="background:#725D42;border:1px solid #5A4933"></i>咖啡豆是猫猫</span>
+        </div>
       </div>
     </section>
   </div>
@@ -1411,7 +1561,7 @@ const toolDrawer = document.getElementById("drawer");
 const toolMask = document.getElementById("drawerMask");
 const toolTitle = document.getElementById("drawerTitle");
 const toolPanes = [...document.querySelectorAll(".pane")];
-const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历" };
+const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历", games: "🎮 玩游戏" };
 let activeTool = "";
 
 function closeTool() {
@@ -1425,9 +1575,10 @@ function openTool(name) {
   toolPanes.forEach(p => p.classList.toggle("active", p.dataset.pane === name));
   toolDrawer.classList.add("open");
   toolMask.classList.add("open");
-  if (name === "calendar") renderCalendar();
+  if (name === "calendar") { renderCalendar(); loadReminders(); }
   if (name === "memo") memoInput.focus();
   if (name === "timer") tmInput.focus();
+  if (name === "games" && !gmView.hidden) requestAnimationFrame(gmDraw);
 }
 document.querySelectorAll(".side-tool").forEach(btn => {
   btn.onclick = () => openTool(btn.dataset.tool);
@@ -1811,6 +1962,277 @@ document.getElementById("calToday").onclick = () => {
   calCursor = new Date(n.getFullYear(), n.getMonth(), 1);
   selectDay(todayStr());
 };
+
+// ── 日历提醒：生日 / 纪念日 / 节日 ─────────────────────────
+const remName = document.getElementById("remName");
+const remMonth = document.getElementById("remMonth");
+const remDay = document.getElementById("remDay");
+const remType = document.getElementById("remType");
+const remAdd = document.getElementById("remAdd");
+const remList = document.getElementById("remList");
+const remTodoOn = document.getElementById("remTodoOn");
+const remTodoDays = document.getElementById("remTodoDays");
+const remFestOn = document.getElementById("remFestOn");
+const remTip = document.getElementById("remTip");
+
+function applyReminders(data) {
+  remTodoOn.checked = !!(data.todo && data.todo.enabled);
+  remTodoDays.value = (data.todo && data.todo.days) || 3;
+  remFestOn.checked = !!(data.festivals && data.festivals.enabled) && data.birthdays_enabled !== false;
+  const festivals = data.today_festivals || [];
+  remTip.textContent = festivals.length ? `今天：${festivals.join("、")}` : "今天没有节日喵~";
+  remList.innerHTML = "";
+  const items = data.birthdays || [];
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "rem-tip";
+    empty.textContent = "还没有添加生日喵~";
+    remList.appendChild(empty);
+    return;
+  }
+  items.forEach(item => {
+    const row = document.createElement("div");
+    row.className = "rem-item";
+    const label = document.createElement("span");
+    label.textContent = `🎂 ${item.name} · ${item.type === "lunar" ? "农历" : "公历"} ${item.month}月${item.day}日`;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "rem-del";
+    del.textContent = "×";
+    del.onclick = () => removeBirthday(item.id);
+    row.append(label, del);
+    remList.appendChild(row);
+  });
+}
+async function loadReminders() {
+  try { applyReminders(await toolApi("/api/reminders")); } catch (e) {}
+}
+async function saveReminderSettings() {
+  try {
+    applyReminders(await toolApi("/api/reminders/settings", {
+      method: "POST",
+      body: JSON.stringify({
+        todo_enabled: remTodoOn.checked,
+        todo_days: Number(remTodoDays.value) || 3,
+        festivals_enabled: remFestOn.checked,
+        birthdays_enabled: remFestOn.checked,
+      }),
+    }));
+  } catch (e) {}
+}
+async function addBirthday() {
+  const name = remName.value.trim();
+  const month = Number(remMonth.value);
+  const day = Number(remDay.value);
+  if (!name || !month || !day) { remTip.textContent = "填写名字和月日喵~"; return; }
+  try {
+    const data = await toolApi("/api/reminders/birthdays", {
+      method: "POST",
+      body: JSON.stringify({ name, month, day, type: remType.value }),
+    });
+    remName.value = ""; remMonth.value = ""; remDay.value = "";
+    applyReminders(data);
+  } catch (e) { remTip.textContent = "添加失败，检查月日喵~"; }
+}
+async function removeBirthday(id) {
+  try {
+    applyReminders(await toolApi(`/api/reminders/birthdays/${id}`, { method: "DELETE" }));
+  } catch (e) {}
+}
+remAdd.onclick = addBirthday;
+remName.addEventListener("keydown", e => { if (e.key === "Enter") addBirthday(); });
+remTodoOn.onchange = saveReminderSettings;
+remFestOn.onchange = saveReminderSettings;
+remTodoDays.onchange = saveReminderSettings;
+
+// ── 玩游戏 · 五子棋 ────────────────────────────────────────
+const GM_SIZE = 15;
+const GM_EMPTY = 0, GM_HUMAN = 1, GM_CAT = 2;
+const GM_DIFFS = [
+  { key: "easy", label: "简单" },
+  { key: "normal", label: "普通" },
+  { key: "hard", label: "困难" },
+];
+const GM_TIPS = {
+  human: "你赢啦！猫猫有点不服气喵~ (｡•́︿•̀｡)",
+  cat: "猫猫赢啦！(=^･ω･^=) 再来一局？",
+  draw: "棋盘满了，平局喵~",
+};
+const gmLobby = document.getElementById("gmLobby");
+const gmView = document.getElementById("gmView");
+const gmCanvas = document.getElementById("gmCanvas");
+const gmStatus = document.getElementById("gmStatus");
+const gmDiffBtn = document.getElementById("gmDiff");
+
+let gmBoard = [];
+let gmDifficulty = "normal";
+let gmOver = false;
+let gmThinking = false;
+let gmLast = null;
+let gmHover = null;
+
+function gmReset() {
+  gmBoard = Array.from({ length: GM_SIZE }, () => Array(GM_SIZE).fill(GM_EMPTY));
+  gmOver = false;
+  gmThinking = false;
+  gmLast = null;
+  gmHover = null;
+  gmStatus.textContent = "轮到你啦，点棋盘落子喵~";
+  gmDraw();
+}
+
+function gmOpenGame() {
+  gmLobby.hidden = true;
+  gmView.hidden = false;
+  gmReset();
+}
+
+function gmBackLobby() {
+  gmView.hidden = true;
+  gmLobby.hidden = false;
+}
+
+// 棋盘几何：留白取格子宽度的 0.64 倍，和原桌面版比例一致
+function gmMetrics() {
+  const css = gmCanvas.clientWidth || 320;
+  const cell = css / (GM_SIZE + 1.28);
+  return { cell, pad: cell * 0.64, side: css };
+}
+
+function gmPoint(x, y, cell, pad) {
+  return { x: pad + x * cell, y: pad + y * cell };
+}
+
+function gmStone(ctx, x, y, player, cell, pad) {
+  const p = gmPoint(x, y, cell, pad);
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, cell * 0.42, 0, Math.PI * 2);
+  if (player === GM_HUMAN) { ctx.fillStyle = "#F5C08A"; ctx.strokeStyle = "#C46B4E"; }
+  else { ctx.fillStyle = "#725D42"; ctx.strokeStyle = "#5A4933"; }
+  ctx.lineWidth = 1.2;
+  ctx.fill();
+  ctx.stroke();
+}
+
+function gmDraw() {
+  if (gmView.hidden || !gmCanvas.clientWidth) return;
+  const dpr = window.devicePixelRatio || 1;
+  const { cell, pad, side } = gmMetrics();
+  gmCanvas.width = Math.round(side * dpr);
+  gmCanvas.height = Math.round(side * dpr);
+  const ctx = gmCanvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, side, side);
+
+  const end = pad + (GM_SIZE - 1) * cell;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#DCCBAE";
+  ctx.beginPath();
+  for (let i = 0; i < GM_SIZE; i++) {
+    const v = pad + i * cell;
+    ctx.moveTo(pad, v);
+    ctx.lineTo(end, v);
+    ctx.moveTo(v, pad);
+    ctx.lineTo(v, end);
+  }
+  ctx.stroke();
+
+  // 星位：15 路棋盘取 3 / 7 / 11
+  ctx.fillStyle = "#C9B79B";
+  [3, 7, 11].forEach(gx => [3, 7, 11].forEach(gy => {
+    const p = gmPoint(gx, gy, cell, pad);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(1.6, cell * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+  }));
+
+  for (let y = 0; y < GM_SIZE; y++) {
+    for (let x = 0; x < GM_SIZE; x++) {
+      if (gmBoard[y][x] !== GM_EMPTY) gmStone(ctx, x, y, gmBoard[y][x], cell, pad);
+    }
+  }
+
+  if (gmHover && !gmOver && !gmThinking && gmBoard[gmHover.y][gmHover.x] === GM_EMPTY) {
+    const p = gmPoint(gmHover.x, gmHover.y, cell, pad);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, cell * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(228,140,111,.28)";
+    ctx.fill();
+  }
+
+  if (gmLast) {
+    const p = gmPoint(gmLast.x, gmLast.y, cell, pad);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(1.8, cell * 0.1), 0, Math.PI * 2);
+    ctx.fillStyle = "#E2543A";
+    ctx.fill();
+  }
+}
+
+function gmPick(evt) {
+  const rect = gmCanvas.getBoundingClientRect();
+  const { cell, pad } = gmMetrics();
+  const x = Math.round((evt.clientX - rect.left - pad) / cell);
+  const y = Math.round((evt.clientY - rect.top - pad) / cell);
+  if (x < 0 || y < 0 || x >= GM_SIZE || y >= GM_SIZE) return null;
+  return { x, y };
+}
+
+gmCanvas.addEventListener("mousemove", e => {
+  gmHover = gmPick(e);
+  gmDraw();
+});
+gmCanvas.addEventListener("mouseleave", () => {
+  gmHover = null;
+  gmDraw();
+});
+gmCanvas.addEventListener("click", e => gmPlay(gmPick(e)));
+
+async function gmPlay(point) {
+  if (!point || gmOver || gmThinking) return;
+  if (gmBoard[point.y][point.x] !== GM_EMPTY) return;
+  gmBoard[point.y][point.x] = GM_HUMAN;
+  gmLast = point;
+  gmHover = null;
+  gmThinking = true;
+  gmStatus.textContent = "猫猫思考中… (=･ω･=)";
+  gmDraw();
+  try {
+    const data = await toolApi("/api/games/gomoku/move", {
+      method: "POST",
+      body: JSON.stringify({ board: gmBoard, difficulty: gmDifficulty }),
+    });
+    if (data.move) {
+      gmBoard[data.move[1]][data.move[0]] = GM_CAT;
+      gmLast = { x: data.move[0], y: data.move[1] };
+    }
+    gmThinking = false;
+    if (data.outcome) {
+      gmOver = true;
+      gmStatus.textContent = GM_TIPS[data.outcome] || "";
+    } else {
+      gmStatus.textContent = "轮到你啦，点棋盘落子喵~";
+    }
+    gmDraw();
+  } catch (err) {
+    gmThinking = false;
+    gmStatus.textContent = "猫猫走神了，再点一下试试喵~";
+    gmDraw();
+  }
+}
+
+gmDiffBtn.onclick = () => {
+  const i = GM_DIFFS.findIndex(d => d.key === gmDifficulty);
+  const next = GM_DIFFS[(i + 1) % GM_DIFFS.length];
+  gmDifficulty = next.key;
+  gmDiffBtn.textContent = "难度 · " + next.label;
+};
+document.getElementById("gmRestart").onclick = gmReset;
+document.getElementById("gmBack").onclick = gmBackLobby;
+document.getElementById("gmGomoku").onclick = gmOpenGame;
+window.addEventListener("resize", () => {
+  if (activeTool === "games" && !gmView.hidden) gmDraw();
+});
 
 function initTools() {
   tmLoad();

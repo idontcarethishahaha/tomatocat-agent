@@ -17,6 +17,7 @@ dependencies = [
     "PyQt6-Qt6>=6.7.0",
     "fastapi>=0.139.0",
     "uvicorn>=0.49.0",
+    "lunar-python>=1.4.0",
 ]
 
 [project.scripts]

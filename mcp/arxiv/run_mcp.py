@@ -10,8 +10,12 @@ from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("arxiv")
 
-ACK_FILE = Path(__file__).parent / "ack_state.json"
-LAST_FETCH_FILE = Path(__file__).parent / "last_fetch.json"
+# 打包版脚本位于只读的安装目录，状态文件改由 MCP_STATE_DIR 指向工作区
+_STATE_DIR_ENV = os.environ.get("MCP_STATE_DIR")
+_STATE_DIR = Path(_STATE_DIR_ENV) if _STATE_DIR_ENV else Path(__file__).parent
+_STATE_DIR.mkdir(parents=True, exist_ok=True)
+ACK_FILE = _STATE_DIR / "ack_state.json"
+LAST_FETCH_FILE = _STATE_DIR / "last_fetch.json"
 
 ARXIV_BASE = "http://export.arxiv.org/api/query"
 # 直连队列：系统若配了 HTTP_PROXY 而代理没开，urllib 会直接连接被拒

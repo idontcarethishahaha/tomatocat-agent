@@ -15,6 +15,7 @@ from typing import Any
 
 from ..mcp_client import MCPClient
 from ..memory import MemoryEngine
+from .reminders import LocalReminders, Reminder
 
 log = logging.getLogger(__name__)
 
@@ -584,10 +585,55 @@ class ProactiveEngine:
             # 过期记录一直留在内存里，导致 24h 后仍然全是“已推送过”。
             self._prune_ids(self._seen_ids, self._seen_at)
             self._prune_ids(self._delivered_ids, self._delivered_at)
+            await self._tick_reminders()
             await self._tick_content()
             await self._maybe_start_topic()
         except Exception as e:
             log.error(f"[proactive] tick 出错: {e}")
+
+    async def _tick_reminders(self) -> None:
+        """本地提醒：待办拖欠、生日、节日。不受内容推送冷却限制，避免漏提醒。"""
+        # 每轮重新读取配置，用户在前端新增生日后无需重启
+        reminders_service = LocalReminders(self.workspace)
+        try:
+            reminders = reminders_service.collect()
+        except Exception as e:
+            log.warning(f"[proactive] 生成本地提醒失败: {e}")
+            return
+        if not reminders:
+            return
+        today = datetime.now().date().isoformat()
+        for reminder in reminders:
+            text = await self._reminder_text(reminder)
+            if not text:
+                continue
+            sent = 0
+            for channel_name, chat_id in self.targets:
+                try:
+                    await self._send(channel_name, chat_id, text)
+                    sent += 1
+                except Exception as exc:
+                    log.warning(
+                        "[proactive] 提醒推送到 %s:%s 失败: %s", channel_name, chat_id, exc
+                    )
+            if not sent:
+                continue
+            self._push_log.append(time.time())
+            reminders_service.mark_sent(reminder, today)
+            log.info("[proactive] 已推送本地提醒 %s", reminder.key)
+
+    async def _reminder_text(self, reminder: Reminder) -> str:
+        """生日/节日交给模型写一句祝福，失败时用模板文案兜底。"""
+        if not reminder.prompt:
+            return reminder.text
+        try:
+            result = await self._llm_call(reminder.prompt)
+            text = result if isinstance(result, str) else result.get("content", "")
+            text = (text or "").strip()
+            return text or reminder.text
+        except Exception as e:
+            log.warning(f"[proactive] 生成提醒文案失败: {e}")
+            return reminder.text
 
     async def _tick_content(self) -> None:
         events = await self._fetch_events()

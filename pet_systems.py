@@ -13,6 +13,7 @@ from config_mgr import load_config, save_config
 from tomato_timer import TomatoTimer
 from calendar_window import CalendarWindow
 from memo_window import MemoWindow
+from gomoku_window import GomokuWindow
 
 
 class IdleDetector:
@@ -84,6 +85,7 @@ class PetSystems:
         self._tomato_timer = None
         self._calendar = None
         self._memo = None
+        self._gomoku = None
 
         # Mood
         self._mood = self._safe_percentage(self._cfg.get("mood", 70), 70)
@@ -200,6 +202,7 @@ class PetSystems:
         self._menu.addAction("🍅 番茄钟").triggered.connect(self._open_tomato_timer)
         self._menu.addAction("📅 日历").triggered.connect(self._open_calendar)
         self._menu.addAction("📝 备忘录").triggered.connect(self._open_memo)
+        self._menu.addAction("♟️ 下五子棋").triggered.connect(self._open_gomoku)
         self._menu.addAction("🧠 整理记忆").triggered.connect(self._organize_memory)
         self._menu.addSeparator()
 
@@ -361,6 +364,38 @@ class PetSystems:
         if self._memo is None:
             self._memo = MemoWindow(workspace=self.workspace)
         self._memo.show_at(QCursor.pos())
+
+    def _open_gomoku(self):
+        if self._gomoku is None:
+            self._gomoku = GomokuWindow()
+            self._gomoku.finished.connect(self._on_gomoku_finished)
+        self._gomoku.show_at(QCursor.pos())
+
+    def _on_gomoku_finished(self, result: str):
+        """下完一局加亲密度：完成 +1，赢 +3，平 +2；每天前 3 局才计分。"""
+        import time
+
+        record = self._cfg.setdefault("gomoku", {})
+        today = time.strftime("%Y-%m-%d")
+        if record.get("date") != today:
+            record["date"] = today
+            record["games"] = 0
+        played = int(record.get("games", 0) or 0)
+        record["games"] = played + 1
+        self._save_state()
+
+        if played >= 3:
+            self._show_bubble("今天已经陪我下够啦，剩下的棋就留着明天喵~")
+            return
+
+        gain = 1 + {"win": 3, "draw": 2}.get(str(result), 0)
+        self.boost_bond(gain)
+        messages = {
+            "win": f"你赢啦！猫猫也有认真下哦~ 亲密度 +{gain} (=｀ω´=)",
+            "lose": f"猫猫赢啦！(=^･ω･^=) 亲密度 +{gain}",
+            "draw": f"平局，我们势均力敌喵~ 亲密度 +{gain}",
+        }
+        self._show_bubble(messages.get(str(result), f"谢谢陪我玩喵~ 亲密度 +{gain}"))
 
     def _organize_memory(self):
         """手动触发一次记忆整固（dream），结果通过信号回到主线程气泡。"""
