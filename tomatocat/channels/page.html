@@ -461,6 +461,121 @@
   .memo-del { font-size: 15px; color: #b4af9f; }
   .memo-del:hover { background: #f7e6e2; color: #d0483a; }
 
+  /* 记账 */
+  .led-month { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+  .led-month #ledTitle { flex: 1; text-align: center; font-size: 14px; font-weight: 600; color: #4a463c; }
+  .led-nav { width: 28px; height: 28px; border-radius: 8px; font-size: 17px; color: #8a8a80; }
+  .led-nav:hover { background: #f1eee6; }
+  .led-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .led-card { background: #fff; border: 1px solid #eeeadf; border-radius: 12px; padding: 9px 10px; }
+  .led-card span { display: block; font-size: 11.5px; color: #a5a094; }
+  .led-card b { display: block; margin-top: 3px; font-size: 15px; color: #2c2c28; }
+  .led-card b.exp { color: #c9533f; }
+  .led-card b.inc { color: #4f9a56; }
+  .led-budget { margin-top: 10px; }
+  .led-budget-tip {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 11.5px; color: #a5a094; margin-bottom: 5px;
+  }
+  .led-bar { height: 8px; border-radius: 6px; background: #f1eee6; overflow: hidden; }
+  .led-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg,#f3a26b,#e2543a); transition: width .25s; }
+  .led-bar i.over { background: #d0483a; }
+  .led-tabs { display: flex; gap: 6px; margin: 14px 0 8px; }
+  .led-tab {
+    flex: 1; padding: 6px 0; border-radius: 9px; border: 1px solid #e8e4da;
+    background: #fff; font-size: 12.5px; color: #6a6459;
+  }
+  .led-tab.on { background: #fdeee9; border-color: #e2543a; color: #c9533f; font-weight: 600; }
+  .led-form { display: flex; gap: 6px; }
+  .led-amount { width: 84px; flex: 0 0 84px; text-align: center; }
+  .led-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; }
+  .led-chip {
+    flex: 0 0 auto; padding: 4px 9px; border-radius: 999px; border: 1px solid #e8e4da;
+    background: #fff; font-size: 12px; color: #6a6459;
+  }
+  .led-chip.on { background: #fdf1e7; border-color: #e4bfa8; color: #b3663c; }
+  .led-note { margin-top: 8px; }
+  .led-list { margin-top: 4px; }
+  .led-item {
+    display: flex; align-items: center; gap: 9px; padding: 8px 10px; margin-bottom: 6px;
+    background: #fff; border: 1px solid #eeeadf; border-radius: 10px;
+  }
+  .led-item .ico {
+    width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px;
+    display: grid; place-items: center; background: #fdf6ef; font-size: 14px;
+  }
+  .led-item .meta { flex: 1; min-width: 0; }
+  .led-item .meta b { display: block; font-size: 13px; color: #2c2c28; }
+  .led-item .meta small { display: block; font-size: 11px; color: #a5a094; margin-top: 1px; }
+  .led-item .amt { font-size: 13.5px; font-weight: 600; }
+  .led-item .amt.exp { color: #c9533f; }
+  .led-item .amt.inc { color: #4f9a56; }
+  .led-del {
+    width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px;
+    font-size: 15px; color: #b4af9f; opacity: .4;
+  }
+  .led-item:hover .led-del { opacity: 1; }
+  .led-del:hover { background: #f7e6e2; color: #d0483a; }
+  .led-share { margin-bottom: 7px; }
+  .led-share-top { display: flex; justify-content: space-between; font-size: 12px; color: #6a6459; margin-bottom: 3px; }
+  .led-empty { padding: 16px; text-align: center; font-size: 12.5px; color: #a5a094; }
+
+  /* 签到与扭蛋 */
+  .ci-hero { background: #fff; border: 1px solid #eeeadf; border-radius: 14px; padding: 12px; }
+  .ci-hero-top { display: flex; align-items: center; gap: 10px; }
+  .ci-emoji {
+    width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px;
+    background: #fdf1e7; display: grid; place-items: center; font-size: 22px;
+  }
+  .ci-hero-top b { display: block; font-size: 14px; color: #2c2c28; }
+  .ci-hero-top small { display: block; font-size: 11.5px; color: #a5a094; margin-top: 2px; }
+  .ci-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .ci-stat { background: #fbf8f1; border-radius: 10px; padding: 7px 8px; }
+  .ci-stat span { display: block; font-size: 11px; color: #a5a094; }
+  .ci-stat b { display: block; margin-top: 2px; font-size: 15px; color: #c9533f; }
+  .ci-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .ci-btn {
+    flex: 1; padding: 9px 0; border-radius: 11px; border: 1px solid #e8e4da;
+    background: #fff; font-size: 13px; color: #6a6459;
+  }
+  .ci-btn.primary { background: #fdeee9; border-color: #e2543a; color: #c9533f; font-weight: 600; }
+  .ci-btn:disabled { opacity: .5; }
+  .ci-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ci-item {
+    background: #fff; border: 1px solid #eeeadf; border-radius: 12px;
+    padding: 8px 4px; text-align: center;
+  }
+  .ci-item .e { font-size: 22px; line-height: 1.2; }
+  .ci-item span { display: block; margin-top: 3px; font-size: 10.5px; color: #8a8578; }
+  .ci-item.locked { background: #faf8f3; border-style: dashed; }
+  .ci-item.locked .e { filter: grayscale(1); opacity: .35; }
+  .ci-item.locked span { color: #cfc9bb; }
+  .ci-pop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(44, 40, 32, .35); backdrop-filter: blur(2px); }
+  .ci-pop[hidden] { display: none; }
+  .ci-pop-card {
+    background: #fff; border-radius: 18px; padding: 22px 28px; text-align: center;
+    box-shadow: 0 16px 50px rgba(40, 34, 22, .3);
+    animation: ciPop .35s cubic-bezier(.2, 1.4, .4, 1);
+  }
+  .ci-pop-card .e { font-size: 46px; line-height: 1.1; }
+  .ci-pop-card b { display: block; margin-top: 8px; font-size: 15px; color: #2c2c28; }
+  .ci-pop-card small { display: block; margin-top: 4px; font-size: 12px; color: #a5a094; }
+  .ci-pop-card button {
+    margin-top: 14px; padding: 8px 22px; border-radius: 10px;
+    background: #fdeee9; border: 1px solid #e2543a; color: #c9533f; font-size: 13px;
+  }
+  @keyframes ciPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* 白噪音专注电台 */
+  .sf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sf-chip {
+    flex: 1 1 44%; padding: 7px 0; border-radius: 10px; border: 1px solid #e8e4da;
+    background: #fff; font-size: 12.5px; color: #6a6459;
+  }
+  .sf-chip.on { background: #eef5ef; border-color: #b7d3bb; color: #3f7a4a; font-weight: 600; }
+  .sf-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+  .sf-vol { flex: 1; accent-color: #e2543a; }
+
   /* 日历 */
   .cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
   .cal-head #calTitle { flex: 1; text-align: center; font-size: 14px; font-weight: 600; color: #4a463c; }
@@ -495,6 +610,118 @@
     background: #fff; border: 1px solid #efece2; border-radius: 10px; padding: 10px 12px;
   }
 
+  /* ── 手账（浏览器轻量版）────────────────────────────── */
+  .jn-mask {
+    position: fixed; inset: 0; z-index: 70; padding: 3vh 2vw;
+    display: grid; place-items: center;
+    background: rgba(44, 40, 32, .42); backdrop-filter: blur(3px);
+  }
+  .jn-mask[hidden] { display: none; }
+  .jn-card {
+    width: min(980px, 94vw); height: 88vh; min-height: 420px; display: flex; flex-direction: column;
+    background: #fbfaf7; border: 1px solid #efe9dc; border-radius: 20px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(40, 34, 22, .22);
+  }
+  .jn-head {
+    display: flex; align-items: center; gap: 10px; padding: 13px 18px;
+    background: #fdf9f2; border-bottom: 1px solid #efe9dc;
+  }
+  .jn-head b { font-size: 15.5px; color: #4a463c; white-space: nowrap; }
+  .jn-hint {
+    flex: 1; font-size: 11.5px; color: #a5a094;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .jn-x { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 9px; font-size: 18px; color: #9a9284; }
+  .jn-x:hover { background: #f1eee6; }
+  .jn-body { flex: 1; min-height: 0; display: flex; }
+  .jn-lock {
+    margin: auto; width: min(330px, 86%); display: flex; flex-direction: column; gap: 10px;
+    text-align: center; padding-bottom: 6vh;
+  }
+  .jn-lock[hidden] { display: none; }
+  .jn-lock-title { font-size: 15px; font-weight: 600; color: #4a463c; }
+  .jn-lock p { margin: 0; font-size: 12.5px; color: #a5a094; line-height: 1.6; }
+  .jn-pin-dots {
+    display: flex; justify-content: center; align-items: center; gap: 12px;
+    height: 24px; margin: 4px 0 2px;
+  }
+  .jn-pin-dots span {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid #E7D9BE; background: transparent;
+    transition: background .15s, border-color .15s;
+  }
+  .jn-pin-dots span.on { background: #19C8B9; border-color: #19C8B9; }
+  .jn-pin-dots.err span { background: #FF6B6B; border-color: #FF6B6B; }
+  .jn-pin-dots.shake { animation: jnShake .36s ease; }
+  @keyframes jnShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-8px); }
+    40% { transform: translateX(8px); }
+    60% { transform: translateX(-5px); }
+    80% { transform: translateX(4px); }
+  }
+  .jn-pin-pad {
+    display: grid; grid-template-columns: repeat(3, 64px); justify-content: center;
+    gap: 14px; margin: 2px 0 4px;
+  }
+  .jn-key {
+    width: 64px; height: 64px; padding: 0; border-radius: 32px;
+    border: 2px solid #E7D9BE; background: #FFFDF6;
+    font-family: inherit; font-size: 20px; font-weight: 700; color: #725D42;
+    cursor: pointer; transition: background .12s, border-color .12s, color .12s;
+  }
+  .jn-key:hover { background: #E6F9F6; border-color: #BFE9E3; color: #11A89B; }
+  .jn-key:active { background: #19C8B9; border-color: #19C8B9; color: #fff; }
+  .jn-key.blank { visibility: hidden; pointer-events: none; }
+  .jn-lock-tip { min-height: 17px; font-size: 12px; color: #d0483a; }
+  .jn-primary {
+    padding: 10px 16px; border-radius: 12px; background: #e2543a; color: #fff;
+    font-size: 14px; font-weight: 600; transition: filter .15s;
+  }
+  .jn-primary:hover { filter: brightness(1.05); }
+  .jn-ghost {
+    padding: 10px 14px; border-radius: 12px; background: #fff; border: 1px solid #e6e1d4;
+    color: #6f6a5d; font-size: 13.5px;
+  }
+  .jn-ghost:hover { background: #fbf7ef; }
+  .jn-main { flex: 1; display: flex; min-height: 0; }
+  .jn-main[hidden] { display: none; }
+  .jn-left {
+    width: 320px; flex: 0 0 320px; min-height: 0; overflow-y: auto;
+    padding: 14px 14px 18px; border-right: 1px solid #efe9dc; background: #fdfcf9;
+  }
+  .jn-left .cal-head { margin-bottom: 8px; }
+  .jn-left .cal-head #jnCalTitle { flex: 1; text-align: center; font-size: 14px; font-weight: 600; color: #4a463c; }
+  .jn-days { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .jn-day {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+    background: #fff; border: 1px solid #efece2; font-size: 12.5px; color: #4a463c;
+    text-align: left;
+  }
+  .jn-day:hover { border-color: #e4bfa8; }
+  .jn-day small { margin-left: auto; color: #b0aa9c; }
+  .jn-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
+  .jn-row { display: flex; gap: 8px; align-items: center; }
+  .jn-row input, .jn-row select, .jn-tags {
+    padding: 9px 11px; border: 1px solid #e6e1d4; border-radius: 10px;
+    background: #fff; outline: none; font-size: 13.5px; min-width: 0;
+  }
+  .jn-row input:focus, .jn-row select:focus, .jn-tags:focus, .jn-text:focus {
+    border-color: #e2543a; box-shadow: 0 0 0 3px rgba(226, 84, 58, .1);
+  }
+  .jn-title { flex: 1; }
+  .jn-mood { flex: 0 0 88px; }
+  .jn-date { flex: 0 0 138px; }
+  .jn-tags { width: 100%; }
+  .jn-text {
+    flex: 1; min-height: 120px; resize: none; padding: 12px 14px; line-height: 1.75;
+    border: 1px solid #e6e1d4; border-radius: 12px; background: #fff; outline: none;
+    font-size: 14px; color: #3a3a35;
+  }
+  .jn-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .jn-status { margin-left: auto; font-size: 12px; color: #9a9284; }
+  .jn-status.err { color: #d0483a; }
+
   /* 玩游戏 */
   .gm-back {
     display: flex; align-items: center; gap: 4px; margin: -2px 0 10px;
@@ -516,6 +743,32 @@
   .gm-card b { display: block; font-size: 14.5px; color: #2c2c28; }
   .gm-card small { display: block; margin-top: 3px; font-size: 12px; color: #a5a094; }
   .gm-card .gm-go { margin-left: auto; color: #c6c1b4; font-size: 16px; }
+  /* 布丁猫工坊浮层 */
+  .pd-mask {
+    position: fixed; inset: 0; z-index: 60; padding: 18px;
+    display: grid; place-items: center;
+    background: rgba(44, 40, 32, .42); backdrop-filter: blur(3px);
+  }
+  .pd-mask[hidden] { display: none; }
+  .pd-win {
+    width: 460px; max-width: 96vw; height: min(900px, 92vh);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: #fbfaf7; border-radius: 18px;
+    box-shadow: 0 18px 60px rgba(40, 34, 22, .3);
+  }
+  /* 横屏类小游戏（如鱼缸）用宽一点 */
+  .pd-win.wide { width: min(1180px, 94vw); height: min(820px, 94vh); }
+  .pd-head {
+    display: flex; align-items: center; gap: 8px; padding: 9px 12px 9px 16px;
+    border-bottom: 1px solid #f0ece2; background: #fff;
+  }
+  .pd-head b { flex: 1; font-size: 14px; color: #2c2c28; }
+  .pd-head button {
+    width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    color: #8a8a80; font-size: 15px; line-height: 1;
+  }
+  .pd-head button:hover { background: #f1eee6; color: #55554f; }
+  #pdFrame { flex: 1; width: 100%; border: 0; display: block; background: #fdf6ec; }
   .gm-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .gm-diff {
     flex: 1; padding: 7px 0; border-radius: 10px; background: #fff;
@@ -540,6 +793,46 @@
     display: inline-block; width: 10px; height: 10px; border-radius: 50%;
     margin-right: 4px; vertical-align: -1px;
   }
+
+  /* 俄罗斯方块 */
+  .tt-wrap { display: flex; gap: 10px; align-items: flex-start; }
+  .tt-board {
+    position: relative; padding: 6px; background: #FFFDF4;
+    border: 1px solid #e8e4da; border-radius: 14px; flex: 0 0 auto;
+  }
+  #ttCanvas {
+    display: block; width: 168px; height: 336px; border-radius: 9px;
+    background: #fffef9; touch-action: none;
+  }
+  .tt-side { flex: 1; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .tt-stat {
+    display: flex; flex-direction: column; gap: 2px; padding: 7px 10px;
+    background: #fff; border: 1px solid #efece2; border-radius: 11px;
+  }
+  .tt-stat span { font-size: 11px; color: #a5a094; }
+  .tt-stat b { font-size: 16px; color: #2c2c28; font-variant-numeric: tabular-nums; }
+  .tt-stat b.record { color: #e2543a; }
+  .tt-next { display: grid; place-items: center; padding: 7px 10px; background: #fff; border: 1px solid #efece2; border-radius: 11px; }
+  .tt-next span { font-size: 11px; color: #a5a094; margin-bottom: 2px; }
+  #ttNext { display: block; width: 64px; height: 64px; }
+  .tt-over {
+    position: absolute; inset: 6px; border-radius: 9px; display: grid; place-content: center;
+    justify-items: center; gap: 6px; background: rgba(44, 40, 32, .72); color: #fff;
+  }
+  /* display:grid 会盖掉 hidden 属性的 display:none，必须显式处理 */
+  .tt-over[hidden] { display: none; }
+  .tt-over b { font-size: 15px; }
+  .tt-over span { font-size: 13px; color: #ffd9b8; }
+  .tt-over button {
+    margin-top: 2px; padding: 6px 14px; border-radius: 9px;
+    background: #e2543a; color: #fff; font-size: 12.5px;
+  }
+  .tt-pad { display: flex; gap: 6px; margin-top: 10px; }
+  .tt-pad button {
+    flex: 1; padding: 9px 0; border-radius: 10px; background: #fff;
+    border: 1px solid #e8e4da; font-size: 15px; color: #6a6459;
+  }
+  .tt-pad button:active { background: #f7f4ee; }
 
   /* 生日 / 节日 / 待办提醒 */
   .rem-block { margin-top: 14px; border-top: 1px dashed #eae5d9; padding-top: 12px; }
@@ -608,6 +901,30 @@
       </svg>
       <span class="st-label">日历</span>
     </button>
+    <button class="side-tool" type="button" id="journalEntry">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+        <path d="M8 8h7M8 12h7M8 16h4"/>
+      </svg>
+      <span class="st-label">手账</span>
+    </button>
+    <button class="side-tool" type="button" data-tool="ledger">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 3h11a3 3 0 0 1 3 3v15H7a2 2 0 0 1-2-2V3z"/>
+        <path d="M9 8h6M9 12h6M9 16h4"/>
+      </svg>
+      <span class="st-label">记账</span>
+    </button>
+    <button class="side-tool" type="button" data-tool="checkin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="8" width="18" height="12" rx="2"/>
+        <path d="M3 12h18M12 8v12M12 8c-1.8 0-3.5-1-3.5-2.6S9.3 3 10.6 3 12 4.6 12 8zm0 0c1.8 0 3.5-1 3.5-2.6S13.7 3 12.4 3 12 4.6 12 8z"/>
+      </svg>
+      <span class="st-label">签到</span>
+    </button>
     <button class="side-tool" type="button" data-tool="games">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <rect x="2.5" y="7" width="19" height="11" rx="4.5"/>
@@ -616,6 +933,13 @@
         <circle cx="18.5" cy="13.8" r="1.1" fill="currentColor" stroke="none"/>
       </svg>
       <span class="st-label">玩游戏</span>
+    </button>
+    <button class="side-tool" type="button" id="consoleEntry">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <rect x="3" y="4" width="18" height="13" rx="2"/>
+        <path d="M8 21h8M12 17v4M7.5 9.5l2 2 2-2 2 2 2-2"/>
+      </svg>
+      <span class="st-label">控制台</span>
     </button>
   </div>
   <div class="conv-list" id="convList"></div>
@@ -697,6 +1021,17 @@
         <button class="tm-ghost" id="tmSkip" type="button">⏭ 跳过</button>
       </div>
       <div class="tm-stats" id="tmStats">今日专注：0 分钟 · 完成番茄：0 个</div>
+      <div class="pane-title">🎧 专注电台</div>
+      <div class="sf-chips" id="sfChips">
+        <button class="sf-chip" type="button" data-sf="rain">🌧 雨声</button>
+        <button class="sf-chip" type="button" data-sf="wave">🌊 海浪</button>
+        <button class="sf-chip" type="button" data-sf="cafe">☕ 咖啡馆</button>
+        <button class="sf-chip" type="button" data-sf="fan">🌀 风扇</button>
+      </div>
+      <div class="sf-row">
+        <input class="sf-vol" id="sfVol" type="range" min="0" max="100" value="35" aria-label="音量">
+        <button class="tm-ghost" id="sfStop" type="button">⏹ 停止</button>
+      </div>
       <div class="pane-title">📋 今日任务</div>
       <div class="input-row">
         <input class="line-input" id="tmTaskInput" placeholder="加个任务喵~  按回车添加" maxlength="200">
@@ -757,6 +1092,83 @@
         </div>
         <div class="rem-tip" id="remTip">今天：—</div>
       </div>
+      <div class="rem-block">
+        <div class="pane-title">💧 喝水与久坐</div>
+        <div class="rem-setting">
+          <span>喝水提醒</span>
+          <label class="switch"><input type="checkbox" id="drinkOn"><span class="slider"></span></label>
+        </div>
+        <div class="rem-setting">
+          <span>每 <input class="rem-days" id="drinkMin" type="number" min="15" max="240"> 分钟提醒一次</span>
+        </div>
+        <div class="rem-setting">
+          <span>久坐提醒</span>
+          <label class="switch"><input type="checkbox" id="sitOn"><span class="slider"></span></label>
+        </div>
+        <div class="rem-setting">
+          <span>每 <input class="rem-days" id="sitMin" type="number" min="20" max="240"> 分钟叫起来动一动</span>
+        </div>
+        <div class="rem-tip">开着界面时到点用系统通知提醒，8:00-23:00 之外不打扰喵~</div>
+      </div>
+    </section>
+    <section class="pane" data-pane="ledger">
+      <div class="led-month">
+        <button class="led-nav" id="ledPrev" type="button" aria-label="上个月">‹</button>
+        <div id="ledTitle"></div>
+        <button class="led-nav" id="ledNext" type="button" aria-label="下个月">›</button>
+        <button class="cal-today" id="ledToday" type="button">本月</button>
+      </div>
+      <div class="led-cards">
+        <div class="led-card"><span>本月支出</span><b class="exp" id="ledExpense">¥0</b></div>
+        <div class="led-card"><span>本月收入</span><b class="inc" id="ledIncome">¥0</b></div>
+        <div class="led-card"><span>结余</span><b id="ledBalance">¥0</b></div>
+      </div>
+      <div class="led-budget">
+        <div class="led-budget-tip">
+          <span id="ledBudgetTip">本月预算</span>
+          <span style="display:flex;align-items:center;gap:4px">
+            <input class="rem-days" id="ledBudgetInput" type="number" min="0" placeholder="预算">
+            <button class="mini-add" id="ledBudgetSave" type="button" aria-label="保存预算">✓</button>
+          </span>
+        </div>
+        <div class="led-bar"><i id="ledBudgetBar" style="width:0"></i></div>
+      </div>
+      <div class="led-tabs">
+        <button class="led-tab on" type="button" data-led-type="expense">支出</button>
+        <button class="led-tab" type="button" data-led-type="income">收入</button>
+      </div>
+      <div class="led-form">
+        <input class="line-input led-amount" id="ledAmount" type="number" min="0" step="0.01" placeholder="金额">
+        <input class="line-input" id="ledNote" placeholder="备注，比如「午饭」" maxlength="40">
+        <button class="mini-add" id="ledAdd" type="button" aria-label="记一笔">+</button>
+      </div>
+      <div class="led-chips" id="ledChips"></div>
+      <div class="pane-title">📈 分类占比</div>
+      <div id="ledShare"></div>
+      <div class="pane-title">🧾 本月流水</div>
+      <div class="led-list" id="ledList"></div>
+    </section>
+    <section class="pane" data-pane="checkin">
+      <div class="ci-hero">
+        <div class="ci-hero-top">
+          <div class="ci-emoji" id="ciEmoji">🎁</div>
+          <div>
+            <b id="ciTitle">今天还没签到喵~</b>
+            <small id="ciSub">签到攒扭蛋券，抽猫猫贴纸</small>
+          </div>
+        </div>
+        <div class="ci-stats">
+          <div class="ci-stat"><span>连续签到</span><b id="ciStreak">0 天</b></div>
+          <div class="ci-stat"><span>扭蛋券</span><b id="ciTickets">0 张</b></div>
+          <div class="ci-stat"><span>收集</span><b id="ciOwned">0/0</b></div>
+        </div>
+        <div class="ci-actions">
+          <button class="ci-btn primary" id="ciSign" type="button">📅 每日签到</button>
+          <button class="ci-btn" id="ciGacha" type="button">🎰 扭一个</button>
+        </div>
+      </div>
+      <div class="pane-title">🎨 贴纸收集册</div>
+      <div class="ci-grid" id="ciGrid"></div>
     </section>
     <section class="pane" data-pane="games">
       <div class="gm-lobby" id="gmLobby">
@@ -773,6 +1185,105 @@
           </span>
           <span class="gm-go">›</span>
         </button>
+        <button class="gm-card" type="button" id="gmTetris">
+          <span class="gm-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 8h5V4h5v5h6v10h-6v-5h-5v5H4z"/>
+            </svg>
+          </span>
+          <span>
+            <b>俄罗斯方块</b>
+            <small>猫猫不会玩，但会帮你记住最高分喵~</small>
+          </span>
+          <span class="gm-go">›</span>
+        </button>
+        <button class="gm-card" type="button" id="gmPudding">
+          <span class="gm-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 16c0-4.4 3.6-8 8-8s8 3.6 8 8H4z"/>
+              <path d="M3 19h18"/>
+              <circle cx="12" cy="5.5" r="1.6"/>
+            </svg>
+          </span>
+          <span>
+            <b>布丁猫工坊</b>
+            <small>捏一只会晃的布丁猫，能存成 GIF 喵~</small>
+          </span>
+          <span class="gm-go">›</span>
+        </button>
+        <button class="gm-card" type="button" id="gmFish">
+          <span class="gm-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12c3.5-4 8-5 11.5-3.5L19 6v12l-4.5-2.5C11 17 6.5 16 3 12z"/>
+              <circle cx="8.6" cy="11" r=".6" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>
+            <b>我的鱼缸</b>
+            <small>喂鱼、看鱼长大，攒一缸自己的小鱼喵~</small>
+          </span>
+          <span class="gm-go">›</span>
+        </button>
+        <button class="gm-card" type="button" id="gmPlant">
+          <span class="gm-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 14h10l-1.2 7H8.2L7 14z"/>
+              <path d="M12 14c0-4 2.5-6.5 6-7-0.5 3.5-2.5 6-6 7z"/>
+              <path d="M12 14c0-3-2-5-5-5.5.4 2.7 2 4.6 5 5.5z"/>
+            </svg>
+          </span>
+          <span>
+            <b>我的小植物</b>
+            <small>开源像素植物，浇水带它慢慢长大喵~</small>
+          </span>
+          <span class="gm-go">›</span>
+        </button>
+        <button class="gm-card" type="button" id="gmOmurice">
+          <span class="gm-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="13" rx="8.5" ry="6"/>
+              <path d="M5 12c2-2.6 4.6-4 7-4s5 1.4 7 4"/>
+              <path d="M9 3.5l1-1.5M15 3.5l-1-1.5"/>
+            </svg>
+          </span>
+          <span>
+            <b>蛋包饭工坊</b>
+            <small>煎蛋、画番茄酱，做一份专属蛋包饭喵~</small>
+          </span>
+          <span class="gm-go">›</span>
+        </button>
+      </div>
+      <div id="ttView" hidden>
+        <button class="gm-back" type="button" id="ttBack">‹ 返回游戏大厅</button>
+        <div class="gm-toolbar">
+          <button class="gm-diff" type="button" id="ttPause">⏸ 暂停</button>
+          <button class="gm-ghost" type="button" id="ttRestart">↺ 重新开始</button>
+        </div>
+        <div class="tt-wrap">
+          <div class="tt-board">
+            <canvas id="ttCanvas" width="300" height="600"></canvas>
+            <div class="tt-over" id="ttOver" hidden>
+              <b>游戏结束喵~</b>
+              <span>本次得分 <em id="ttOverScore">0</em></span>
+              <button type="button" id="ttAgain">再来一局</button>
+            </div>
+          </div>
+          <aside class="tt-side">
+            <div class="tt-stat"><span>得分</span><b id="ttScore">0</b></div>
+            <div class="tt-stat"><span>最高分</span><b id="ttBest">0</b></div>
+            <div class="tt-stat"><span>消除行数</span><b id="ttLines">0</b></div>
+            <div class="tt-stat"><span>等级</span><b id="ttLevel">1</b></div>
+            <div class="tt-next"><span>下一个</span><canvas id="ttNext" width="80" height="80"></canvas></div>
+          </aside>
+        </div>
+        <div class="tt-pad">
+          <button type="button" data-tt="rotate" title="旋转">⟲</button>
+          <button type="button" data-tt="left" title="左移">←</button>
+          <button type="button" data-tt="down" title="下移">↓</button>
+          <button type="button" data-tt="right" title="右移">→</button>
+          <button type="button" data-tt="drop" title="速降">⤓</button>
+        </div>
+        <div class="gm-status" id="ttStatus">← → 移动，↑ 旋转，空格速降喵~</div>
       </div>
       <div id="gmView" hidden>
         <button class="gm-back" type="button" id="gmBack">‹ 返回游戏大厅</button>
@@ -790,6 +1301,86 @@
     </section>
   </div>
 </aside>
+
+<!-- 小游戏独立页面浮层：布丁猫工坊 / 我的鱼缸 等 -->
+<div class="pd-mask" id="pdMask" hidden>
+  <div class="pd-win">
+    <div class="pd-head">
+      <b id="pdTitle">小游戏</b>
+      <button type="button" id="pdClose" aria-label="关闭">✕</button>
+    </div>
+    <iframe id="pdFrame" title="小游戏"></iframe>
+  </div>
+</div>
+
+<!-- 签到 / 扭蛋结果弹窗 -->
+<div class="ci-pop" id="ciPop" hidden>
+  <div class="ci-pop-card">
+    <div class="e" id="ciPopEmoji">🎉</div>
+    <b id="ciPopName">恭喜喵~</b>
+    <small id="ciPopSub"></small>
+    <button type="button" id="ciPopClose">好耶</button>
+  </div>
+</div>
+
+<!-- 手账轻量版：与桌面端共用同一份加密数据 -->
+<div class="jn-mask" id="jnMask" hidden>
+  <div class="jn-card">
+    <div class="jn-head">
+      <b>📔 手账</b>
+      <span class="jn-hint">浏览器轻量版按纯文本编辑；改动正文保存后会丢失桌面端的加粗与颜色</span>
+      <button class="jn-x" id="jnClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="jn-body">
+      <div class="jn-lock" id="jnLock">
+        <div class="jn-lock-title" id="jnLockTitle">输入手账密码</div>
+        <p id="jnLockDesc">手账内容在本地加密保存，浏览器需要单独解锁一次喵~</p>
+        <div class="jn-pin-dots" id="jnDots"></div>
+        <div class="jn-pin-pad" id="jnPad"></div>
+        <div class="jn-lock-tip" id="jnLockTip"></div>
+      </div>
+      <div class="jn-main" id="jnMain" hidden>
+        <div class="jn-left">
+          <div class="cal-head">
+            <button class="cal-nav" id="jnPrev" type="button" aria-label="上个月">‹</button>
+            <div id="jnCalTitle"></div>
+            <button class="cal-nav" id="jnNext" type="button" aria-label="下个月">›</button>
+            <button class="cal-today" id="jnTodayBtn" type="button">今天</button>
+          </div>
+          <div class="cal-week">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="cal-grid" id="jnGrid"></div>
+          <div class="jn-days" id="jnDays"></div>
+        </div>
+        <div class="jn-editor">
+          <div class="jn-row">
+            <input class="jn-title" id="jnTitle" placeholder="今天想记点什么喵~" maxlength="80">
+            <select class="jn-mood" id="jnMood">
+              <option value="">心情</option>
+              <option value="开心">开心</option>
+              <option value="平静">平静</option>
+              <option value="疲惫">疲惫</option>
+              <option value="难过">难过</option>
+              <option value="生气">生气</option>
+              <option value="期待">期待</option>
+            </select>
+            <input class="jn-date" type="date" id="jnDate">
+          </div>
+          <input class="jn-tags" id="jnTags" placeholder="标签，用逗号分隔（可留空）" maxlength="120">
+          <textarea class="jn-text" id="jnText" placeholder="今天发生了什么喵~"></textarea>
+          <div class="jn-actions">
+            <button class="jn-primary" id="jnSave" type="button">保存</button>
+            <button class="jn-ghost" id="jnDelete" type="button">删除</button>
+            <button class="jn-ghost" id="jnNew" type="button">写今天的</button>
+            <button class="jn-ghost" id="jnLockBtn" type="button">上锁</button>
+            <span class="jn-status" id="jnStatus"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 const cid = localStorage.getItem("tc_client_id") || ("web-" + Math.random().toString(36).slice(2, 8));
@@ -1336,13 +1927,13 @@ document.getElementById("file").onchange = async e => {
 };
 
 // ── 发送与流式接收 ──────────────────────────────────────────
-async function sendText(text, media) {
+async function sendText(text, media, displayText) {
   if (sending) return;
   if (!currentId) await newChat();
   flow.querySelector(".welcome")?.remove();
 
   maybeDaySep(null);
-  addUser(text, (media || []).map(m => m.url));
+  addUser(displayText || text, (media || []).map(m => m.url));
   const bot = addBot("");
   const body = bot.body;
 
@@ -1561,13 +2152,15 @@ const toolDrawer = document.getElementById("drawer");
 const toolMask = document.getElementById("drawerMask");
 const toolTitle = document.getElementById("drawerTitle");
 const toolPanes = [...document.querySelectorAll(".pane")];
-const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历", games: "🎮 玩游戏" };
+const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历", ledger: "📒 记账", checkin: "🎁 签到", games: "🎮 玩游戏" };
 let activeTool = "";
 
 function closeTool() {
   activeTool = "";
   toolDrawer.classList.remove("open");
   toolMask.classList.remove("open");
+  // 关掉抽屉时把俄罗斯方块暂停，免得在看不见的时候继续掉块
+  if (!ttView.hidden && ttRunning && !ttPaused) ttTogglePause();
 }
 function openTool(name) {
   activeTool = name;
@@ -1576,18 +2169,74 @@ function openTool(name) {
   toolDrawer.classList.add("open");
   toolMask.classList.add("open");
   if (name === "calendar") { renderCalendar(); loadReminders(); }
+  if (name === "ledger") loadLedger();
+  if (name === "checkin") loadCheckin();
   if (name === "memo") memoInput.focus();
   if (name === "timer") tmInput.focus();
-  if (name === "games" && !gmView.hidden) requestAnimationFrame(gmDraw);
+  if (name !== "games" && !ttView.hidden && ttRunning && !ttPaused) ttTogglePause();
+  if (name === "games") {
+    if (!gmView.hidden) requestAnimationFrame(gmDraw);
+    else if (!ttView.hidden && ttRunning && ttPaused) ttTogglePause();
+  }
 }
-document.querySelectorAll(".side-tool").forEach(btn => {
+document.querySelectorAll(".side-tool[data-tool]").forEach(btn => {
   btn.onclick = () => openTool(btn.dataset.tool);
 });
+// 「控制台」只在桌面客户端里显示：点击交给 Electron 主进程开独立窗口
+const consoleEntry = document.getElementById("consoleEntry");
+if (consoleEntry) {
+  const desktopBridge = window.tomatocatDesktop;
+  if (desktopBridge && desktopBridge.openDashboard) {
+    consoleEntry.onclick = () => desktopBridge.openDashboard();
+  } else {
+    consoleEntry.style.display = "none";
+  }
+}
 toolMask.onclick = closeTool;
 document.getElementById("drawerClose").onclick = closeTool;
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && activeTool) closeTool();
 });
+
+// ── 文件拖到猫猫身上：Electron 主进程解析后回传，直接在当前会话里回复 ──
+function fmtBytes(n) {
+  if (!n && n !== 0) return "";
+  if (n < 1024) return n + "B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + "KB";
+  return (n / 1024 / 1024).toFixed(1) + "MB";
+}
+
+async function handleDroppedFile(payload) {
+  if (!payload || !payload.name) return;
+  if (sending) {
+    alert("猫猫还在回复上一条消息，等它说完再拖一次喵~");
+    return;
+  }
+  closeTool();
+  if (!currentId) await newChat();
+
+  const { name, size, kind, text, truncated, pages, mediaPath, mediaUrl } = payload;
+  const media = mediaPath && mediaUrl ? [{ path: mediaPath, url: mediaUrl }] : [];
+  const sizeText = fmtBytes(size);
+  const pageText = pages ? `，共 ${pages} 页` : "";
+  let prompt;
+  if (kind === "image") {
+    prompt = `我拖给你一张图片《${name}》（${sizeText}），看看这是什么，用两句话说明一下并给点建议。`;
+  } else if (text) {
+    prompt = `我把文件《${name}》拖给你了（${sizeText}${pageText}${truncated ? "，内容较长只截取了前面一部分" : ""}）。`
+      + `请用两三句话总结它的用途和关键信息：\n\n${text}`;
+  } else if (kind === "doc") {
+    prompt = `我拖给你一个文档《${name}》（${sizeText}），我这边没能提取到正文（可能是扫描件或加密文件），`
+      + `请先说明这类文档一般是什么，再告诉我可以怎么处理。`;
+  } else {
+    prompt = `我拖给你一个文件《${name}》（${sizeText}），我不知道它是什么类型，帮我判断一下。`;
+  }
+  await sendText(prompt, media, `📎 拖入文件：${name}（${sizeText}）`);
+}
+
+if (window.tomatocatDesktop && window.tomatocatDesktop.onFileDropped) {
+  window.tomatocatDesktop.onFileDropped(handleDroppedFile);
+}
 
 // ── 番茄钟 ─────────────────────────────────────────────────
 const TM_MODES = {
@@ -1710,10 +2359,10 @@ function tmToggle() {
   tmRender();
   tmPersistTimer();
 }
-function toolNotify(title, body) {
+function toolNotify(title, body, tag = "tomato-timer") {
   // 番茄钟结束提醒：不受「窗口是否在前台」限制
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const opts = { body, icon: "/favicon.ico", tag: "tomato-timer", renotify: true };
+  const opts = { body, icon: "/favicon.ico", tag, renotify: true };
   try {
     if (swReg) { swReg.showNotification(title, opts); return; }
     new Notification(title, opts);
@@ -1889,9 +2538,409 @@ memoList.addEventListener("click", async e => {
   renderMemos();
 });
 
+// ── 记账 ───────────────────────────────────────────────────
+const ledTitle = document.getElementById("ledTitle");
+const ledChips = document.getElementById("ledChips");
+const ledList = document.getElementById("ledList");
+const ledShare = document.getElementById("ledShare");
+const ledAmount = document.getElementById("ledAmount");
+const ledNote = document.getElementById("ledNote");
+let ledCursor = new Date();
+let ledType = "expense";
+let ledCategory = "";
+let ledData = null;
+
+const money = n =>
+  "¥" + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+
+async function loadLedger() {
+  const y = ledCursor.getFullYear();
+  const m = ledCursor.getMonth() + 1;
+  try {
+    ledData = await toolApi(`/api/accounting?year=${y}&month=${m}`);
+  } catch (err) {
+    ledData = null;
+  }
+  renderLedger();
+}
+
+function renderLedger() {
+  const s = (ledData && ledData.summary) || {};
+  const year = s.year || ledCursor.getFullYear();
+  const month = s.month || ledCursor.getMonth() + 1;
+  ledTitle.textContent = `${year} 年 ${month} 月`;
+  document.getElementById("ledExpense").textContent = money(s.expense);
+  document.getElementById("ledIncome").textContent = money(s.income);
+  document.getElementById("ledBalance").textContent = money(s.balance);
+
+  const budget = Number(s.budget) || 0;
+  const used = Number(s.budget_used_pct);
+  const bar = document.getElementById("ledBudgetBar");
+  const input = document.getElementById("ledBudgetInput");
+  if (budget > 0) {
+    document.getElementById("ledBudgetTip").textContent =
+      `预算 ${money(budget)} · 已用 ${Number.isFinite(used) ? used : 0}%`;
+    bar.style.width = Math.min(100, Math.max(0, Number.isFinite(used) ? used : 0)) + "%";
+    bar.classList.toggle("over", !!s.over_budget);
+    if (document.activeElement !== input) input.value = budget;
+  } else {
+    document.getElementById("ledBudgetTip").textContent = "还没设预算，右边填一个喵~";
+    bar.style.width = "0";
+    bar.classList.remove("over");
+  }
+
+  const cats = ((ledData && ledData.categories) || {})[ledType] || [];
+  if (!cats.some(c => c.name === ledCategory)) ledCategory = cats.length ? cats[0].name : "";
+  ledChips.innerHTML = cats.map(c =>
+    `<button class="led-chip${c.name === ledCategory ? " on" : ""}" type="button" data-cat="${esc(c.name)}">${esc(c.icon)} ${esc(c.name)}</button>`
+  ).join("");
+
+  const share = (ledType === "expense" ? s.by_category : s.income_by_category) || [];
+  ledShare.innerHTML = share.length
+    ? share.map(item => `
+      <div class="led-share">
+        <div class="led-share-top">
+          <span>${esc(item.icon)} ${esc(item.name)} · ${item.count} 笔</span>
+          <span>${money(item.amount)} · ${item.pct}%</span>
+        </div>
+        <div class="led-bar"><i style="width:${Math.min(100, Number(item.pct) || 0)}%;background:${esc(item.color)}"></i></div>
+      </div>`).join("")
+    : `<div class="led-empty">这个月还没有${ledType === "expense" ? "支出" : "收入"}记录喵~</div>`;
+
+  const records = (ledData && ledData.records) || [];
+  ledList.innerHTML = records.length
+    ? records.map(item => {
+        const icon = (cats.find(c => c.name === item.category) || {}).icon || "✨";
+        const when = String(item.date || "").slice(5, 16);
+        const income = item.type === "income";
+        return `<div class="led-item">
+          <span class="ico">${esc(icon)}</span>
+          <span class="meta">
+            <b>${esc(item.note || item.category)}</b>
+            <small>${esc(item.category)} · ${esc(when)}</small>
+          </span>
+          <span class="amt ${income ? "inc" : "exp"}">${income ? "+" : "-"}${money(item.amount)}</span>
+          <button class="led-del" type="button" data-del="${esc(item.id)}" aria-label="删除">×</button>
+        </div>`;
+      }).join("")
+    : `<div class="led-empty">还没有流水，先记一笔吧喵~</div>`;
+}
+
+async function ledAddRecord() {
+  const amount = parseFloat(ledAmount.value);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    ledAmount.focus();
+    return;
+  }
+  try {
+    ledData = await toolApi("/api/accounting", {
+      method: "POST",
+      body: JSON.stringify({
+        amount,
+        category: ledCategory,
+        note: ledNote.value.trim(),
+        type: ledType,
+      }),
+    });
+    ledAmount.value = "";
+    ledNote.value = "";
+    const s = (ledData && ledData.summary) || {};
+    if (s.year && s.month) ledCursor = new Date(s.year, s.month - 1, 1);
+    renderLedger();
+  } catch (err) {
+    alert("记账失败：" + err.message);
+  }
+}
+
+document.querySelectorAll(".led-tab").forEach(btn => {
+  btn.onclick = () => {
+    ledType = btn.dataset.ledType;
+    document.querySelectorAll(".led-tab").forEach(b => b.classList.toggle("on", b === btn));
+    renderLedger();
+  };
+});
+ledChips.onclick = e => {
+  const chip = e.target.closest(".led-chip");
+  if (!chip) return;
+  ledCategory = chip.dataset.cat;
+  renderLedger();
+};
+document.getElementById("ledPrev").onclick = () => {
+  ledCursor = new Date(ledCursor.getFullYear(), ledCursor.getMonth() - 1, 1);
+  loadLedger();
+};
+document.getElementById("ledNext").onclick = () => {
+  ledCursor = new Date(ledCursor.getFullYear(), ledCursor.getMonth() + 1, 1);
+  loadLedger();
+};
+document.getElementById("ledToday").onclick = () => {
+  ledCursor = new Date();
+  loadLedger();
+};
+document.getElementById("ledAdd").onclick = ledAddRecord;
+ledAmount.addEventListener("keydown", e => { if (e.key === "Enter") ledAddRecord(); });
+ledNote.addEventListener("keydown", e => { if (e.key === "Enter") ledAddRecord(); });
+document.getElementById("ledBudgetSave").onclick = async () => {
+  const s = (ledData && ledData.summary) || {};
+  const amount = parseFloat(document.getElementById("ledBudgetInput").value);
+  if (!Number.isFinite(amount) || amount < 0) return;
+  try {
+    ledData = await toolApi("/api/accounting/budget", {
+      method: "POST",
+      body: JSON.stringify({ amount, year: s.year, month: s.month }),
+    });
+    renderLedger();
+  } catch (err) {
+    alert("保存预算失败：" + err.message);
+  }
+};
+ledList.onclick = async e => {
+  const btn = e.target.closest("[data-del]");
+  if (!btn) return;
+  const s = (ledData && ledData.summary) || {};
+  try {
+    ledData = await toolApi(
+      `/api/accounting/${encodeURIComponent(btn.dataset.del)}?year=${s.year}&month=${s.month}`,
+      { method: "DELETE" },
+    );
+    renderLedger();
+  } catch (err) {}
+};
+
+// ── 每日签到与扭蛋 ─────────────────────────────────────────
+let ciData = null;
+const ciPop = document.getElementById("ciPop");
+
+async function loadCheckin() {
+  try {
+    ciData = await toolApi("/api/checkin");
+  } catch (err) {
+    ciData = null;
+  }
+  renderCheckin();
+}
+
+function ciPopup(emoji, name, sub) {
+  document.getElementById("ciPopEmoji").textContent = emoji;
+  document.getElementById("ciPopName").textContent = name;
+  document.getElementById("ciPopSub").textContent = sub || "";
+  ciPop.hidden = false;
+}
+document.getElementById("ciPopClose").onclick = () => { ciPop.hidden = true; };
+ciPop.onclick = e => { if (e.target === ciPop) ciPop.hidden = true; };
+
+function renderCheckin() {
+  const d = ciData || {};
+  const stickers = d.stickers || [];
+  const collection = d.collection || [];
+  const owned = new Set(collection);
+  document.getElementById("ciStreak").textContent = (d.streak || 0) + " 天";
+  document.getElementById("ciTickets").textContent = (d.tickets || 0) + " 张";
+  document.getElementById("ciOwned").textContent = collection.length + "/" + stickers.length;
+  document.getElementById("ciEmoji").textContent = d.signed ? "🎉" : "🎁";
+  document.getElementById("ciTitle").textContent = d.signed ? "今天已经签到啦喵~" : "今天还没签到喵~";
+  document.getElementById("ciSub").textContent = d.signed
+    ? "明天记得再来，连续签到奖励更丰厚喵~"
+    : "签到攒扭蛋券，抽猫猫贴纸";
+  document.getElementById("ciSign").disabled = !!d.signed;
+  document.getElementById("ciGacha").disabled = !(Number(d.tickets) > 0);
+  document.getElementById("ciGrid").innerHTML = stickers.map(s => {
+    const has = owned.has(s.emoji);
+    return `<div class="ci-item${has ? "" : " locked"}">
+      <div class="e">${has ? esc(s.emoji) : "❓"}</div>
+      <span>${has ? esc(s.name) : "未收集"}</span>
+    </div>`;
+  }).join("");
+}
+
+document.getElementById("ciSign").onclick = async () => {
+  try {
+    const res = await toolApi("/api/checkin", { method: "POST" });
+    ciData = res;
+    renderCheckin();
+    if (res.already) {
+      toolNotify("📅 每日签到", "今天已经签过啦，明天再来喵~", "tomato-checkin");
+      return;
+    }
+    const got = Number(res.reward) || 1;
+    const bonus = got > 1 ? `，含连续签到奖励 +${got - 1}` : "";
+    ciPopup("📅", `签到成功 · 连续 ${res.streak || 0} 天`, `获得 ${got} 张扭蛋券${bonus}`);
+    toolNotify("📅 签到成功", `连续签到 ${res.streak || 0} 天，扭蛋券 +${got} 喵~`, "tomato-checkin");
+  } catch (err) {
+    alert("签到失败：" + err.message);
+  }
+};
+
+document.getElementById("ciGacha").onclick = async () => {
+  try {
+    const res = await toolApi("/api/checkin/gacha", { method: "POST" });
+    const sticker = res.sticker;
+    ciData = res;
+    renderCheckin();
+    if (!sticker) return;
+    ciPopup(
+      sticker.emoji,
+      res.repeated ? `重复的「${sticker.name}」` : `抽到「${sticker.name}」！`,
+      res.repeated ? "这只已经有啦，下次换个新的喵~" : "贴纸收集册 +1 喵~",
+    );
+  } catch (err) {
+    alert("扭蛋失败：" + err.message);
+  }
+};
+
+// ── 白噪音专注电台 ─────────────────────────────────────────
+// 全部用 WebAudio 现场合成，不依赖任何音频文件
+let sfCtx = null;
+let sfNodes = null;
+let sfKind = "";
+
+function sfNoiseBuffer(ctx, seconds = 2) {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const white = Math.random() * 2 - 1;
+    // 接近粉噪声：低频更厚，听着像雨和风
+    last = 0.98 * last + 0.02 * white;
+    data[i] = last * 3.2 + white * 0.22;
+  }
+  return buf;
+}
+
+function renderSfChips() {
+  document.querySelectorAll(".sf-chip").forEach(chip =>
+    chip.classList.toggle("on", chip.dataset.sf === sfKind)
+  );
+}
+
+function sfStop() {
+  if (sfNodes) {
+    try { sfNodes.src.stop(); } catch (e) {}
+    if (sfNodes.lfo) { try { sfNodes.lfo.stop(); } catch (e) {} }
+  }
+  sfNodes = null;
+  sfKind = "";
+  renderSfChips();
+}
+
+function sfPlay(kind) {
+  if (sfKind === kind) { sfStop(); return; }
+  sfStop();
+  if (!sfCtx) sfCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (sfCtx.state === "suspended") sfCtx.resume();
+  const ctx = sfCtx;
+  const vol = Math.max(0, Math.min(100, Number(document.getElementById("sfVol").value) || 35)) / 100 * 0.8;
+  const src = ctx.createBufferSource();
+  src.buffer = sfNoiseBuffer(ctx);
+  src.loop = true;
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+  let lfo = null;
+  gain.gain.value = vol;
+  if (kind === "rain") {
+    filter.type = "highpass";
+    filter.frequency.value = 900;
+  } else if (kind === "cafe") {
+    filter.type = "lowpass";
+    filter.frequency.value = 680;
+  } else if (kind === "fan") {
+    filter.type = "bandpass";
+    filter.frequency.value = 420;
+    filter.Q.value = 0.8;
+  } else if (kind === "wave") {
+    filter.type = "lowpass";
+    filter.frequency.value = 620;
+    // 用 0.12Hz 的慢速 LFO 让音量起伏，听起来像一波一波的海浪
+    lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.12;
+    const depth = ctx.createGain();
+    depth.gain.value = vol * 0.7;
+    lfo.connect(depth).connect(gain.gain);
+    gain.gain.value = vol * 0.4;
+    lfo.start();
+  }
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start();
+  sfNodes = { src, lfo, gain };
+  sfKind = kind;
+  renderSfChips();
+  if (!localStorage.getItem("tc_sound_tip")) {
+    localStorage.setItem("tc_sound_tip", "1");
+    toolNotify("🎧 专注电台", "白噪音开始播放啦，点同一个按钮就能停下喵~", "tomato-sound");
+  }
+}
+
+document.getElementById("sfChips").onclick = e => {
+  const chip = e.target.closest(".sf-chip");
+  if (chip) sfPlay(chip.dataset.sf);
+};
+document.getElementById("sfStop").onclick = sfStop;
+document.getElementById("sfVol").addEventListener("change", () => {
+  if (sfKind) { const kind = sfKind; sfKind = ""; sfPlay(kind); }
+});
+
+// ── 喝水与久坐提醒 ─────────────────────────────────────────
+const HEALTH_KEY = "tc_health";
+let health = {};
+try { health = JSON.parse(localStorage.getItem(HEALTH_KEY) || "{}") || {}; } catch (e) { health = {}; }
+const drinkOn = document.getElementById("drinkOn");
+const drinkMin = document.getElementById("drinkMin");
+const sitOn = document.getElementById("sitOn");
+const sitMin = document.getElementById("sitMin");
+
+function healthSave() {
+  localStorage.setItem(HEALTH_KEY, JSON.stringify(health));
+}
+function healthArm(kind) {
+  const input = kind === "drink" ? drinkMin : sitMin;
+  const fallback = kind === "drink" ? 45 : 60;
+  const minutes = Math.max(5, Number(input.value) || fallback);
+  health[kind + "Min"] = minutes;
+  health[kind + "Next"] = Date.now() + minutes * 60000;
+  healthSave();
+}
+function healthSync() {
+  drinkOn.checked = !!health.drinkOn;
+  drinkMin.value = health.drinkMin || 45;
+  sitOn.checked = !!health.sitOn;
+  sitMin.value = health.sitMin || 60;
+}
+function healthTick() {
+  const now = Date.now();
+  const hour = new Date().getHours();
+  const quiet = hour < 8 || hour >= 23;
+  let changed = false;
+  if (health.drinkOn && now >= (health.drinkNext || 0)) {
+    if (!quiet) toolNotify("💧 喝水时间", "喝口水吧喵~ 猫猫也去喝一碗 (=^･ω･^=)", "tomato-drink");
+    health.drinkNext = now + (health.drinkMin || 45) * 60000;
+    changed = true;
+  }
+  if (health.sitOn && now >= (health.sitNext || 0)) {
+    if (!quiet) toolNotify("🧘 起来动一动", "坐太久啦，站起来伸个懒腰，猫猫陪你走两步喵~", "tomato-sit");
+    health.sitNext = now + (health.sitMin || 60) * 60000;
+    changed = true;
+  }
+  if (changed) healthSave();
+}
+drinkOn.onchange = () => {
+  health.drinkOn = drinkOn.checked;
+  if (health.drinkOn) healthArm("drink"); else healthSave();
+};
+sitOn.onchange = () => {
+  health.sitOn = sitOn.checked;
+  if (health.sitOn) healthArm("sit"); else healthSave();
+};
+drinkMin.onchange = () => { if (health.drinkOn) healthArm("drink"); };
+sitMin.onchange = () => { if (health.sitOn) healthArm("sit"); };
+healthSync();
+setInterval(healthTick, 20000);
+
 // ── 日历 ───────────────────────────────────────────────────
 let calCursor = new Date();
 let calNotes = new Set();
+let calEntryIds = new Map();
+let calLocked = false;
 let calLoadedMonth = "";
 let calSelected = "";
 
@@ -1903,7 +2952,13 @@ async function loadMonthNotes(y, m) {
   try {
     const data = await toolApi(`/api/journal?month=${key}`);
     calNotes = new Set(data.dates || []);
-  } catch (e) { calNotes = new Set(); }
+    calEntryIds = new Map((data.entries || []).map(item => [item.date, item.id]));
+    calLocked = false;
+  } catch (e) {
+    calNotes = new Set();
+    calEntryIds = new Map();
+    calLocked = true;
+  }
   calLoadedMonth = key;
 }
 async function renderCalendar() {
@@ -1938,11 +2993,18 @@ async function fillPreview(ds) {
   const d = new Date(ds + "T00:00:00");
   const has = calNotes.has(ds);
   head.textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 周${WEEK_CN[d.getDay()]}${has ? " · 有日记" : ""}`;
+  if (calLocked) { body.textContent = "手账已锁定，点侧边栏「手账」解锁后即可查看喵~"; return; }
   if (!has) { body.textContent = "这一天还没有日记喵~"; return; }
   body.textContent = "读取中…";
   try {
-    const data = await toolApi(`/api/journal/${ds}`);
-    body.textContent = data.text || "（空）";
+    const data = await toolApi(`/api/journal/entry/${calEntryIds.get(ds)}`);
+    const entry = data.entry || {};
+    const lines = [];
+    if (entry.title) lines.push("【" + entry.title + "】");
+    if (entry.mood) lines.push("心情：" + entry.mood);
+    if ((entry.tags || []).length) lines.push("标签：" + entry.tags.join("、"));
+    lines.push(jnHtmlToText(entry.html || "") || "（空）");
+    body.textContent = lines.join("\n");
   } catch (e) { body.textContent = "日记读取失败"; }
 }
 function selectDay(ds) {
@@ -1962,6 +3024,421 @@ document.getElementById("calToday").onclick = () => {
   calCursor = new Date(n.getFullYear(), n.getMonth(), 1);
   selectDay(todayStr());
 };
+
+// ── 手账轻量版（全屏浮层，与桌面端共用加密数据）─────────────
+const jnMask = document.getElementById("jnMask");
+const jnLock = document.getElementById("jnLock");
+const jnMain = document.getElementById("jnMain");
+const jnDots = document.getElementById("jnDots");
+const jnPad = document.getElementById("jnPad");
+const jnLockTip = document.getElementById("jnLockTip");
+const jnGrid = document.getElementById("jnGrid");
+const jnDays = document.getElementById("jnDays");
+const jnTitle = document.getElementById("jnTitle");
+const jnDate = document.getElementById("jnDate");
+const jnMood = document.getElementById("jnMood");
+const jnTags = document.getElementById("jnTags");
+const jnText = document.getElementById("jnText");
+const jnStatus = document.getElementById("jnStatus");
+
+const jnState = {
+  initialized: false, unlocked: false, autolock: 10,
+  cursor: new Date(), entries: [], currentId: "", loadedText: "", lastActive: 0,
+};
+
+function jnSetStatus(msg, err) {
+  jnStatus.textContent = msg || "";
+  jnStatus.classList.toggle("err", !!err);
+}
+
+async function journalApi(path, options = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (res.status === 401) {
+    jnShowLock("手账已自动上锁，请重新输入密码");
+    throw new Error("locked");
+  }
+  if (!res.ok) throw new Error((data && data.error) || ("请求失败 " + res.status));
+  return data || {};
+}
+
+function jnHtmlToText(html) {
+  if (!html) return "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("style,script").forEach(n => n.remove());
+  doc.querySelectorAll("br").forEach(n => n.replaceWith("\n"));
+  doc.querySelectorAll("p,div,li,h1,h2,h3,h4,h5,h6").forEach(n => n.append("\n"));
+  return (doc.body.textContent || "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function jnTextToHtml(text) {
+  if (!text.trim()) return "";
+  return text.split(/\n{2,}/).map(part =>
+    `<p>${part.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`
+  ).join("");
+}
+
+function jnTouch() { jnState.lastActive = Date.now(); }
+
+// 4 位数字密码盘（与桌面端同样的圆点 + 3×4 键盘）
+const jnPin = { buf: "", mode: "unlock", first: "", busy: false };
+
+function jnRenderDots(error) {
+  jnDots.innerHTML = "";
+  for (let i = 0; i < 4; i++) {
+    const dot = document.createElement("span");
+    if (i < jnPin.buf.length) dot.className = "on";
+    jnDots.appendChild(dot);
+  }
+  jnDots.classList.toggle("err", !!error);
+}
+
+function jnPinClear() {
+  jnPin.buf = "";
+  jnDots.classList.remove("err", "shake");
+  jnRenderDots(false);
+}
+
+function jnPinShake() {
+  jnDots.classList.remove("shake");
+  void jnDots.offsetWidth;
+  jnDots.classList.add("shake");
+}
+
+function jnPinPress(digit) {
+  if (jnPin.busy || jnPin.buf.length >= 4) return;
+  jnPin.buf += digit;
+  jnRenderDots(false);
+  if (jnPin.buf.length === 4) {
+    const code = jnPin.buf;
+    setTimeout(() => jnPinSubmit(code), 110);
+  }
+}
+
+function jnPinBack() {
+  if (jnPin.busy || !jnPin.buf) return;
+  jnPin.buf = jnPin.buf.slice(0, -1);
+  jnRenderDots(false);
+}
+
+function jnPinFail(msg) {
+  jnPin.busy = false;
+  jnPin.buf = "";
+  jnRenderDots(true);
+  jnPinShake();
+  jnLockTip.textContent = msg;
+  setTimeout(() => jnPinClear(), 460);
+}
+
+async function jnPinSubmit(code) {
+  if (jnPin.busy) return;
+  if (jnPin.mode === "setup1") {
+    jnPin.first = code;
+    jnPin.mode = "setup2";
+    jnPin.buf = "";
+    jnRenderDots(false);
+    document.getElementById("jnLockTitle").textContent = "再输一次";
+    document.getElementById("jnLockDesc").textContent = "确认刚才的 4 位密码";
+    jnLockTip.textContent = "";
+    return;
+  }
+  if (jnPin.mode === "setup2") {
+    if (code !== jnPin.first) {
+      jnPin.mode = "setup1";
+      jnPin.first = "";
+      document.getElementById("jnLockTitle").textContent = "设置密码盘";
+      document.getElementById("jnLockDesc").textContent = "第一次使用，先设置 4 位数字密码。";
+      jnPinFail("两次输入不一致，重新设置喵~");
+      return;
+    }
+    await jnSubmitPin("/api/journal/initialize", code);
+    return;
+  }
+  await jnSubmitPin("/api/journal/unlock", code);
+}
+
+async function jnSubmitPin(path, code) {
+  jnPin.busy = true;
+  jnLockTip.textContent = path.endsWith("initialize") ? "正在创建…" : "正在解锁…";
+  try {
+    await journalApi(path, { method: "POST", body: JSON.stringify({ password: code }) });
+    jnPin.busy = false;
+    jnPin.buf = "";
+    jnRenderDots(false);
+    jnState.initialized = true;
+    await jnShowMain();
+  } catch (e) {
+    if (e.message === "locked") return;
+    const msg = path.endsWith("initialize") ? (e.message || "创建失败") : "密码不对，再试一次喵~";
+    jnPinFail(msg);
+  }
+}
+
+// 键盘：1-9 与 0 输入、退格删除
+["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].forEach(key => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "jn-key" + (key ? "" : " blank");
+  if (!key) { btn.tabIndex = -1; jnPad.appendChild(btn); return; }
+  btn.textContent = key;
+  btn.onclick = () => {
+    jnTouch();
+    if (key === "⌫") jnPinBack(); else jnPinPress(key);
+  };
+  jnPad.appendChild(btn);
+});
+
+function jnShowLock(tip) {
+  jnState.unlocked = false;
+  jnMain.hidden = true;
+  jnLock.hidden = false;
+  const setup = !jnState.initialized;
+  jnPin.mode = setup ? "setup1" : "unlock";
+  jnPin.first = "";
+  jnPin.busy = false;
+  document.getElementById("jnLockTitle").textContent = setup ? "设置密码盘" : "解锁手账";
+  document.getElementById("jnLockDesc").textContent = setup
+    ? "第一次使用，先设置 4 位数字密码。密码只保存在本机喵~"
+    : "输入 4 位数字密码打开加密手账喵~";
+  jnLockTip.textContent = tip || "";
+  jnPinClear();
+}
+
+async function jnShowMain() {
+  jnState.unlocked = true;
+  jnLock.hidden = true;
+  jnMain.hidden = false;
+  jnTouch();
+  jnState.cursor = new Date(jnState.cursor.getFullYear(), jnState.cursor.getMonth(), 1);
+  await jnLoadMonth();
+}
+
+async function jnOpen() {
+  jnMask.hidden = false;
+  jnTouch();
+  try {
+    const st = await journalApi("/api/journal/status");
+    jnState.initialized = !!st.initialized;
+    jnState.autolock = Number(st.autolock_minutes) || 10;
+    if (!st.unlocked) { jnShowLock(""); return; }
+    await jnShowMain();
+  } catch (e) {
+    if (e.message !== "locked") jnLockTip.textContent = "手账状态读取失败：" + e.message;
+  }
+}
+
+function jnClose() {
+  jnMask.hidden = true;
+  jnSetStatus("");
+  // 清掉深链锚点，桌面端下次点「手账」还能重新触发打开
+  if (location.hash === "#journal") {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+
+async function jnLoadMonth() {
+  const y = jnState.cursor.getFullYear();
+  const m = jnState.cursor.getMonth();
+  const key = monthKeyOf(y, m);
+  document.getElementById("jnCalTitle").textContent = `${y}年${m + 1}月`;
+  let entries = [];
+  try {
+    const data = await journalApi(`/api/journal?month=${key}`);
+    entries = data.entries || [];
+  } catch (e) {
+    if (e.message === "locked") return;
+    jnSetStatus("读取失败：" + e.message, true);
+  }
+  jnState.entries = entries;
+  jnRenderGrid(entries);
+}
+
+function jnRenderGrid(entries) {
+  const y = jnState.cursor.getFullYear();
+  const m = jnState.cursor.getMonth();
+  const marks = new Set(entries.map(e => e.date));
+  const today = todayStr();
+  const selected = jnDate.value;
+  jnGrid.innerHTML = "";
+  const offset = (new Date(y, m, 1).getDay() + 6) % 7;
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m, 1 - offset + i);
+    const ds = dayStr(d);
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "cal-cell";
+    if (d.getMonth() !== m) cell.classList.add("other");
+    if (ds === today) cell.classList.add("today");
+    if (marks.has(ds)) cell.classList.add("note");
+    if (ds === selected) cell.classList.add("sel");
+    cell.innerHTML = `<span>${d.getDate()}</span>`;
+    cell.onclick = () => jnPickDate(ds);
+    jnGrid.appendChild(cell);
+  }
+}
+
+function jnResetEditor(ds) {
+  jnState.currentId = "";
+  jnState.loadedText = "";
+  jnTitle.value = "";
+  jnDate.value = ds || todayStr();
+  jnMood.value = "";
+  jnTags.value = "";
+  jnText.value = "";
+  jnSetStatus("");
+}
+
+async function jnPickDate(ds) {
+  jnTouch();
+  jnDate.value = ds;
+  const dayEntries = jnState.entries.filter(e => e.date === ds);
+  jnRenderGrid(jnState.entries);
+  jnDays.innerHTML = "";
+  if (!dayEntries.length) { jnResetEditor(ds); return; }
+  if (dayEntries.length === 1) { await jnLoadEntry(dayEntries[0].id); return; }
+  dayEntries.forEach(item => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "jn-day";
+    btn.textContent = item.title || "（无标题）";
+    const t = document.createElement("small");
+    t.textContent = (item.updated_at || "").slice(5, 16).replace("T", " ");
+    btn.appendChild(t);
+    btn.onclick = () => jnLoadEntry(item.id);
+    jnDays.appendChild(btn);
+  });
+}
+
+async function jnLoadEntry(entryId) {
+  jnTouch();
+  try {
+    const data = await journalApi(`/api/journal/entry/${entryId}`);
+    const entry = data.entry || {};
+    jnState.currentId = entry.id || entryId;
+    jnTitle.value = entry.title || "";
+    jnDate.value = entry.date || todayStr();
+    jnMood.value = entry.mood || "";
+    jnTags.value = (entry.tags || []).join("，");
+    const text = jnHtmlToText(entry.html || "");
+    jnState.loadedText = text;
+    jnText.value = text;
+    jnSetStatus("");
+    jnRenderGrid(jnState.entries);
+  } catch (e) {
+    if (e.message !== "locked") jnSetStatus("读取失败：" + e.message, true);
+  }
+}
+
+async function jnSave() {
+  jnTouch();
+  const date = jnDate.value || todayStr();
+  const text = jnText.value;
+  const body = {
+    date,
+    title: jnTitle.value.trim(),
+    mood: jnMood.value,
+    tags: jnTags.value,
+    html: jnTextToHtml(text),
+  };
+  if (!jnState.currentId && !body.title && !text.trim()) {
+    jnSetStatus("写点什么再保存喵~", true);
+    return;
+  }
+  // 没改正文时保留桌面端的富文本格式
+  if (jnState.currentId && text.trim() === jnState.loadedText.trim()) delete body.html;
+  try {
+    jnSetStatus("保存中…");
+    const data = jnState.currentId
+      ? await journalApi(`/api/journal/entry/${jnState.currentId}`, { method: "PUT", body: JSON.stringify(body) })
+      : await journalApi("/api/journal", { method: "POST", body: JSON.stringify(body) });
+    const entry = data.entry || {};
+    jnState.currentId = entry.id || jnState.currentId;
+    jnState.loadedText = text;
+    jnSetStatus("已保存喵~ (=^･ω･^=)");
+    const [yy, mm] = (entry.date || date).slice(0, 7).split("-");
+    jnState.cursor = new Date(Number(yy), Number(mm) - 1, 1);
+    await jnLoadMonth();
+  } catch (e) {
+    if (e.message !== "locked") jnSetStatus("保存失败：" + e.message, true);
+  }
+}
+
+async function jnDelete() {
+  if (!jnState.currentId) {
+    jnSetStatus("这篇还没保存，没有可删除的内容喵~", true);
+    return;
+  }
+  if (!confirm("确定删除这篇手账吗喵？删除后无法恢复")) return;
+  jnTouch();
+  try {
+    await journalApi(`/api/journal/entry/${jnState.currentId}`, { method: "DELETE" });
+    jnDays.innerHTML = "";
+    jnResetEditor(jnDate.value);
+    jnSetStatus("已删除");
+    await jnLoadMonth();
+  } catch (e) {
+    if (e.message !== "locked") jnSetStatus("删除失败：" + e.message, true);
+  }
+}
+
+document.getElementById("journalEntry").onclick = jnOpen;
+jnMask.addEventListener("pointerdown", jnTouch);
+jnMask.addEventListener("keydown", jnTouch);
+jnMask.addEventListener("input", jnTouch);
+document.addEventListener("keydown", e => {
+  if (jnMask.hidden || jnLock.hidden) return;
+  if (/^[0-9]$/.test(e.key)) { jnTouch(); jnPinPress(e.key); e.preventDefault(); }
+  else if (e.key === "Backspace" || e.key === "Delete") { jnTouch(); jnPinBack(); e.preventDefault(); }
+});
+document.getElementById("jnClose").onclick = jnClose;
+document.getElementById("jnSave").onclick = jnSave;
+document.getElementById("jnDelete").onclick = jnDelete;
+document.getElementById("jnNew").onclick = () => {
+  jnTouch();
+  jnDays.innerHTML = "";
+  jnResetEditor(todayStr());
+  jnRenderGrid(jnState.entries);
+  jnText.focus();
+};
+document.getElementById("jnLockBtn").onclick = async () => {
+  try { await journalApi("/api/journal/lock", { method: "POST" }); } catch (e) {}
+  jnShowLock("已手动上锁");
+};
+document.getElementById("jnPrev").onclick = () => {
+  jnTouch();
+  jnState.cursor = new Date(jnState.cursor.getFullYear(), jnState.cursor.getMonth() - 1, 1);
+  jnLoadMonth();
+};
+document.getElementById("jnNext").onclick = () => {
+  jnTouch();
+  jnState.cursor = new Date(jnState.cursor.getFullYear(), jnState.cursor.getMonth() + 1, 1);
+  jnLoadMonth();
+};
+document.getElementById("jnTodayBtn").onclick = () => {
+  jnTouch();
+  const n = new Date();
+  jnState.cursor = new Date(n.getFullYear(), n.getMonth(), 1);
+  jnLoadMonth().then(() => jnPickDate(todayStr()));
+};
+setInterval(() => {
+  if (jnMask.hidden || !jnState.unlocked) return;
+  const idle = Date.now() - jnState.lastActive;
+  if (idle > jnState.autolock * 60000) {
+    journalApi("/api/journal/lock", { method: "POST" }).catch(() => {});
+    jnShowLock("闲置超过 " + jnState.autolock + " 分钟，已自动上锁");
+  } else if (idle < 60000) {
+    // 用户还在操作时用状态请求续期，避免长时间连续打字被后端自动上锁
+    journalApi("/api/journal/status").catch(() => {});
+  }
+}, 30000);
+
+// 桌面端右键「手账」通过 http://127.0.0.1:8080/#journal 直接打开
+function jnOpenFromHash() {
+  if (location.hash === "#journal") jnOpen();
+}
+jnOpenFromHash();
+window.addEventListener("hashchange", jnOpenFromHash);
 
 // ── 日历提醒：生日 / 纪念日 / 节日 ─────────────────────────
 const remName = document.getElementById("remName");
@@ -2083,6 +3560,7 @@ function gmReset() {
 
 function gmOpenGame() {
   gmLobby.hidden = true;
+  ttView.hidden = true;
   gmView.hidden = false;
   gmReset();
 }
@@ -2232,6 +3710,437 @@ document.getElementById("gmBack").onclick = gmBackLobby;
 document.getElementById("gmGomoku").onclick = gmOpenGame;
 window.addEventListener("resize", () => {
   if (activeTool === "games" && !gmView.hidden) gmDraw();
+});
+
+// ── 玩游戏 · 俄罗斯方块（猫猫不下场，只记最高分）─────────────
+const TT_COLS = 10, TT_ROWS = 20, TT_BLOCK = 30;
+const TT_COLORS = {
+  I: "#9fd8f2", O: "#f6dd62", T: "#b3b3f4",
+  L: "#fec4b1", J: "#a7cef2", S: "#8ef8d8", Z: "#ffc9dd",
+};
+const TT_PIECES = {
+  I: [[[1,1,1,1]], [[1],[1],[1],[1]]],
+  O: [[[1,1],[1,1]]],
+  T: [[[0,1,0],[1,1,1]], [[1,0],[1,1],[1,0]], [[1,1,1],[0,1,0]], [[0,1],[1,1],[0,1]]],
+  L: [[[1,0],[1,0],[1,1]], [[1,1,1],[1,0,0]], [[1,1],[0,1],[0,1]], [[0,0,1],[1,1,1]]],
+  J: [[[0,1],[0,1],[1,1]], [[1,1,1],[0,0,1]], [[1,1],[1,0],[1,0]], [[1,0,0],[1,1,1]]],
+  S: [[[0,1,1],[1,1,0]], [[1,0],[1,1],[0,1]]],
+  Z: [[[1,1,0],[0,1,1]], [[0,1],[1,1],[1,0]]],
+};
+
+const ttView = document.getElementById("ttView");
+const ttCanvas = document.getElementById("ttCanvas");
+const ttCtx = ttCanvas.getContext("2d");
+const ttNextCanvas = document.getElementById("ttNext");
+const ttNextCtx = ttNextCanvas.getContext("2d");
+const ttOverBox = document.getElementById("ttOver");
+const ttEls = {
+  score: document.getElementById("ttScore"),
+  best: document.getElementById("ttBest"),
+  lines: document.getElementById("ttLines"),
+  level: document.getElementById("ttLevel"),
+  status: document.getElementById("ttStatus"),
+};
+
+let ttBoard = [];
+let ttPiece = null;
+let ttNextPiece = null;
+let ttScore = 0;
+let ttLines = 0;
+let ttLevel = 1;
+let ttInterval = 1000;
+let ttLastDrop = 0;
+let ttRunning = false;
+let ttPaused = false;
+let ttFrame = 0;
+let ttBest = 0;
+
+function ttNewBoard() {
+  ttBoard = Array.from({ length: TT_ROWS }, () => Array(TT_COLS).fill(0));
+}
+
+function ttRandomPiece() {
+  const keys = Object.keys(TT_PIECES);
+  const type = keys[Math.floor(Math.random() * keys.length)];
+  const shape = TT_PIECES[type][0];
+  return {
+    type,
+    shape,
+    rotation: 0,
+    x: Math.floor(TT_COLS / 2) - Math.floor(shape[0].length / 2),
+    y: 0,
+    color: TT_COLORS[type],
+  };
+}
+
+function ttCollide(piece, dx = 0, dy = 0, shape = null) {
+  const grid = shape || piece.shape;
+  for (let y = 0; y < grid.length; y++) {
+    for (let x = 0; x < grid[y].length; x++) {
+      if (!grid[y][x]) continue;
+      const nx = piece.x + x + dx;
+      const ny = piece.y + y + dy;
+      if (nx < 0 || nx >= TT_COLS || ny >= TT_ROWS) return true;
+      if (ny >= 0 && ttBoard[ny][nx]) return true;
+    }
+  }
+  return false;
+}
+
+function ttHud() {
+  ttEls.score.textContent = ttScore;
+  ttEls.best.textContent = ttBest;
+  ttEls.lines.textContent = ttLines;
+  ttEls.level.textContent = ttLevel;
+}
+
+function ttDrawBlock(ctx, x, y, color, size) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x * size + 2, y * size + 2, size - 4, size - 4);
+  ctx.fillStyle = "rgba(255,255,255,.34)";
+  ctx.fillRect(x * size + 2, y * size + 2, size - 4, 4);
+}
+
+/** 落影：当前方块一直下落到不能再降的位置 */
+function ttGhostY() {
+  if (!ttPiece) return 0;
+  let dy = 0;
+  while (!ttCollide(ttPiece, 0, dy + 1)) dy++;
+  return ttPiece.y + dy;
+}
+
+function ttDrawGhost(ghostY) {
+  if (!ttPiece || ghostY <= ttPiece.y) return;
+  const size = TT_BLOCK;
+  ttCtx.save();
+  ttCtx.globalAlpha = 0.26;
+  for (let y = 0; y < ttPiece.shape.length; y++) {
+    for (let x = 0; x < ttPiece.shape[y].length; x++) {
+      if (!ttPiece.shape[y][x]) continue;
+      const px = (ttPiece.x + x) * size + 2;
+      const py = (ghostY + y) * size + 2;
+      ttCtx.fillStyle = ttPiece.color;
+      ttCtx.fillRect(px, py, size - 4, size - 4);
+    }
+  }
+  ttCtx.globalAlpha = 0.75;
+  ttCtx.strokeStyle = ttPiece.color;
+  ttCtx.lineWidth = 1.5;
+  for (let y = 0; y < ttPiece.shape.length; y++) {
+    for (let x = 0; x < ttPiece.shape[y].length; x++) {
+      if (!ttPiece.shape[y][x]) continue;
+      ttCtx.strokeRect(
+        (ttPiece.x + x) * size + 3,
+        (ghostY + y) * size + 3,
+        size - 6,
+        size - 6,
+      );
+    }
+  }
+  ttCtx.restore();
+}
+
+function ttDraw() {
+  if (ttView.hidden) return;
+  ttCtx.clearRect(0, 0, ttCanvas.width, ttCanvas.height);
+
+  ttCtx.strokeStyle = "#f2efe6";
+  ttCtx.lineWidth = 1;
+  for (let i = 0; i <= TT_COLS; i++) {
+    ttCtx.beginPath();
+    ttCtx.moveTo(i * TT_BLOCK, 0);
+    ttCtx.lineTo(i * TT_BLOCK, TT_ROWS * TT_BLOCK);
+    ttCtx.stroke();
+  }
+  for (let i = 0; i <= TT_ROWS; i++) {
+    ttCtx.beginPath();
+    ttCtx.moveTo(0, i * TT_BLOCK);
+    ttCtx.lineTo(TT_COLS * TT_BLOCK, i * TT_BLOCK);
+    ttCtx.stroke();
+  }
+
+  for (let y = 0; y < TT_ROWS; y++) {
+    for (let x = 0; x < TT_COLS; x++) {
+      if (ttBoard[y][x]) ttDrawBlock(ttCtx, x, y, ttBoard[y][x], TT_BLOCK);
+    }
+  }
+
+  if (ttPiece) {
+    ttDrawGhost(ttGhostY());
+    for (let y = 0; y < ttPiece.shape.length; y++) {
+      for (let x = 0; x < ttPiece.shape[y].length; x++) {
+        if (ttPiece.shape[y][x]) {
+          ttDrawBlock(ttCtx, ttPiece.x + x, ttPiece.y + y, ttPiece.color, TT_BLOCK);
+        }
+      }
+    }
+  }
+}
+
+function ttDrawNext() {
+  ttNextCtx.clearRect(0, 0, ttNextCanvas.width, ttNextCanvas.height);
+  if (!ttNextPiece) return;
+  const size = 16;
+  const shape = ttNextPiece.shape;
+  const offX = (ttNextCanvas.width - shape[0].length * size) / 2;
+  const offY = (ttNextCanvas.height - shape.length * size) / 2;
+  for (let y = 0; y < shape.length; y++) {
+    for (let x = 0; x < shape[y].length; x++) {
+      if (!shape[y][x]) continue;
+      ttNextCtx.fillStyle = ttNextPiece.color;
+      ttNextCtx.fillRect(offX + x * size, offY + y * size, size - 2, size - 2);
+    }
+  }
+}
+
+function ttLock() {
+  for (let y = 0; y < ttPiece.shape.length; y++) {
+    for (let x = 0; x < ttPiece.shape[y].length; x++) {
+      if (!ttPiece.shape[y][x]) continue;
+      const by = ttPiece.y + y;
+      const bx = ttPiece.x + x;
+      if (by >= 0) ttBoard[by][bx] = ttPiece.color;
+    }
+  }
+}
+
+function ttClearLines() {
+  let cleared = 0;
+  for (let y = TT_ROWS - 1; y >= 0; y--) {
+    if (ttBoard[y].every(cell => cell !== 0)) {
+      ttBoard.splice(y, 1);
+      ttBoard.unshift(Array(TT_COLS).fill(0));
+      cleared++;
+      y++;
+    }
+  }
+  if (!cleared) return;
+  ttLines += cleared;
+  ttScore += cleared * 100 + (cleared === 4 ? 400 : 0);
+  ttLevel = Math.floor(ttLines / 10) + 1;
+  ttInterval = Math.max(100, 1000 - (ttLevel - 1) * 100);
+  ttHud();
+}
+
+function ttStep() {
+  if (ttCollide(ttPiece, 0, 1)) {
+    ttLock();
+    ttClearLines();
+    ttPiece = ttNextPiece;
+    ttNextPiece = ttRandomPiece();
+    ttDrawNext();
+    if (ttCollide(ttPiece)) {
+      ttEnd();
+      return;
+    }
+  } else {
+    ttPiece.y++;
+  }
+  ttDraw();
+}
+
+function ttLoop(timestamp) {
+  if (!ttRunning || ttPaused) return;
+  if (timestamp - ttLastDrop > ttInterval) {
+    ttStep();
+    ttLastDrop = timestamp;
+    if (!ttRunning) return;
+  }
+  ttFrame = requestAnimationFrame(ttLoop);
+}
+
+function ttStart() {
+  ttNewBoard();
+  ttScore = 0;
+  ttLines = 0;
+  ttLevel = 1;
+  ttInterval = 1000;
+  ttPaused = false;
+  ttRunning = true;
+  ttLastDrop = 0;
+  ttPiece = ttRandomPiece();
+  ttNextPiece = ttRandomPiece();
+  ttOverBox.hidden = true;
+  document.getElementById("ttPause").textContent = "⏸ 暂停";
+  ttEls.status.textContent = "← → 移动，↑ 旋转，空格速降喵~";
+  ttHud();
+  ttDrawNext();
+  ttDraw();
+  cancelAnimationFrame(ttFrame);
+  ttFrame = requestAnimationFrame(ttLoop);
+}
+
+function ttStop() {
+  ttRunning = false;
+  ttPaused = false;
+  cancelAnimationFrame(ttFrame);
+}
+
+async function ttEnd() {
+  ttStop();
+  ttDraw();
+  document.getElementById("ttOverScore").textContent = ttScore;
+  ttOverBox.hidden = false;
+  ttEls.status.textContent = "结束啦，猫猫帮你记下这次的成绩喵~";
+  try {
+    const data = await toolApi("/api/games/tetris/score", {
+      method: "POST",
+      body: JSON.stringify({ score: ttScore, lines: ttLines }),
+    });
+    ttBest = data.best || ttBest;
+    ttEls.best.textContent = ttBest;
+    if (data.record) {
+      ttEls.best.classList.add("record");
+      ttEls.status.textContent = `新纪录！${ttScore} 分，猫猫记下来啦 (=^･ω･^=)`;
+      window.tomatocatDesktop?.wavePet?.();
+    } else {
+      ttEls.status.textContent = `本次 ${ttScore} 分，最高分还是 ${ttBest} 喵~`;
+    }
+  } catch (_) {
+    // 记分失败不影响继续玩
+  }
+}
+
+async function ttLoadBest() {
+  try {
+    const data = await toolApi("/api/games/tetris/score");
+    ttBest = data.best || 0;
+    ttEls.best.textContent = ttBest;
+  } catch (_) {
+    // 后端不可用时照常玩
+  }
+}
+
+function ttMove(dx) {
+  if (!ttRunning || ttPaused) return;
+  if (!ttCollide(ttPiece, dx, 0)) {
+    ttPiece.x += dx;
+    ttDraw();
+  }
+}
+
+function ttSoftDrop() {
+  if (!ttRunning || ttPaused) return;
+  if (!ttCollide(ttPiece, 0, 1)) {
+    ttPiece.y++;
+    ttScore++;
+    ttHud();
+    ttDraw();
+  }
+}
+
+function ttRotate() {
+  if (!ttRunning || ttPaused) return;
+  const rotations = TT_PIECES[ttPiece.type];
+  const rotation = (ttPiece.rotation + 1) % rotations.length;
+  const shape = rotations[rotation];
+  if (!ttCollide(ttPiece, 0, 0, shape)) {
+    ttPiece = { ...ttPiece, rotation, shape };
+    ttDraw();
+  }
+}
+
+function ttHardDrop() {
+  if (!ttRunning || ttPaused) return;
+  while (!ttCollide(ttPiece, 0, 1)) {
+    ttPiece.y++;
+    ttScore += 2;
+  }
+  ttHud();
+  ttDraw();
+  ttLastDrop = performance.now();
+}
+
+function ttTogglePause() {
+  if (!ttRunning) return;
+  ttPaused = !ttPaused;
+  document.getElementById("ttPause").textContent = ttPaused ? "▶ 继续" : "⏸ 暂停";
+  if (ttPaused) {
+    cancelAnimationFrame(ttFrame);
+  } else {
+    ttLastDrop = performance.now();
+    ttFrame = requestAnimationFrame(ttLoop);
+  }
+}
+
+const TT_ACTIONS = {
+  rotate: ttRotate,
+  left: () => ttMove(-1),
+  right: () => ttMove(1),
+  down: ttSoftDrop,
+  drop: ttHardDrop,
+};
+document.querySelectorAll("[data-tt]").forEach(btn => {
+  btn.addEventListener("click", () => TT_ACTIONS[btn.dataset.tt]?.());
+});
+
+function ttOpen() {
+  gmLobby.hidden = true;
+  gmView.hidden = true;
+  ttView.hidden = false;
+  ttStart();
+  ttLoadBest();
+}
+
+function ttBack() {
+  ttStop();
+  ttView.hidden = true;
+  gmLobby.hidden = false;
+}
+
+document.getElementById("gmTetris").onclick = ttOpen;
+document.getElementById("ttBack").onclick = ttBack;
+document.getElementById("ttRestart").onclick = ttStart;
+document.getElementById("ttAgain").onclick = ttStart;
+document.getElementById("ttPause").onclick = ttTogglePause;
+
+/* 小游戏浮层：iframe 加载后端静态页（/pudding、/fish） */
+const pdMask = document.getElementById("pdMask");
+const pdFrame = document.getElementById("pdFrame");
+const pdTitle = document.getElementById("pdTitle");
+const pdWin = pdMask.querySelector(".pd-win");
+function focusGameFrame() {
+  // 游戏监听的是 iframe 自己窗口的键盘事件，打开后要把焦点送进去，方向键才生效
+  try {
+    pdFrame.focus();
+    pdFrame.contentWindow.focus();
+  } catch (_) {}
+}
+function openGamePage(src, title, wide) {
+  if (pdFrame.getAttribute("src") !== src) pdFrame.setAttribute("src", src);
+  pdTitle.textContent = title;
+  pdWin.classList.toggle("wide", !!wide);
+  pdMask.hidden = false;
+  requestAnimationFrame(focusGameFrame);
+}
+pdFrame.addEventListener("load", focusGameFrame);
+function pdCloseWin() {
+  pdMask.hidden = true;
+}
+document.getElementById("gmPudding").onclick = () =>
+  openGamePage("/pudding/index.html", "🍮 布丁猫工坊", false);
+document.getElementById("gmFish").onclick = () =>
+  openGamePage("/fish/index.html", "🐟 我的鱼缸", true);
+document.getElementById("gmPlant").onclick = () =>
+  openGamePage("/plant/index.html", "🪴 我的小植物", true);
+document.getElementById("gmOmurice").onclick = () =>
+  openGamePage("/omurice/index.html", "🍳 蛋包饭工坊", true);
+document.getElementById("pdClose").onclick = pdCloseWin;
+pdMask.addEventListener("click", e => {
+  if (e.target === pdMask) pdCloseWin();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !pdMask.hidden) pdCloseWin();
+});
+
+document.addEventListener("keydown", e => {
+  if (activeTool !== "games" || ttView.hidden) return;
+  const keys = ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "];
+  if (!keys.includes(e.key)) return;
+  // 别让方向键滚动抽屉、空格触发页面按钮
+  e.preventDefault();
+  const map = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "down", ArrowUp: "rotate", " ": "drop" };
+  TT_ACTIONS[map[e.key]]?.();
 });
 
 function initTools() {

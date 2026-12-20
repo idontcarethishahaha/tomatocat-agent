@@ -9,11 +9,13 @@ from dataclasses import dataclass, asdict
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QApplication,
+    QLineEdit, QListWidget, QListWidgetItem, QApplication,
     QFrame
 )
 from PyQt6.QtCore import Qt, QTimer, QPoint, QRect, QRectF, pyqtSignal, QSize
 from PyQt6.QtGui import QPainter, QColor, QFont, QFontDatabase, QPen, QMouseEvent, QBrush, QPainterPath
+
+from cute_ui import ask
 
 DEFAULT_MODES = {
     "work": {"label": "专注", "minutes": 25, "color": "#E46B48"},
@@ -513,16 +515,12 @@ class TomatoTimer(QWidget):
         if idx < 0 or idx >= len(self._tasks):
             return
         task_text = self._tasks[idx].text
-        reply = QMessageBox.question(
-            self, "删除任务",
-            f"确定要删除「{task_text}」吗？",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No
-        )
-        if reply == QMessageBox.StandardButton.Yes:
-            del self._tasks[idx]
-            self._refresh_task_list()
-            self._save_state()
+        if not ask(self, "删除任务", f"确定要删除「{task_text}」吗？",
+                   ok_text="删除", cancel_text="再想想"):
+            return
+        del self._tasks[idx]
+        self._refresh_task_list()
+        self._save_state()
 
     def _task_context_menu(self, pos):
         idx = self._task_list.indexAt(pos)

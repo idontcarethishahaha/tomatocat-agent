@@ -254,6 +254,7 @@ class PetWindow(QWidget):
                 self.sys._wake_up()
             self._dragging = True
             self._drag_offset = self._event_pos(event)
+            self._press_pos = self._drag_offset
             self.sys.boost_mood(3)
             self.set_animation("happy", 1500)
         elif event.button() == Qt.MouseButton.RightButton:
@@ -272,13 +273,30 @@ class PetWindow(QWidget):
             was_drag = self._dragging
             self._dragging = False
             if was_drag:
-                delta = self._event_global_pos(event) - (self.pos() + self._drag_offset)
                 self.sys._save_state()
+                press_pos = getattr(self, "_press_pos", None)
+                if press_pos is not None:
+                    moved = (self._event_pos(event) - press_pos).manhattanLength()
+                    # 位移很小视为点击，按身体部位给不同反应
+                    if moved <= 4:
+                        self.sys.on_pet_clicked(self._hit_region(press_pos))
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
-        # Double-click is deliberately kept inert; use the context menu or
-        # Ctrl+Shift+M to open chat.
+        # 双击摸头；聊天仍走右键菜单或 Ctrl+Shift+M，避免误触
+        self.sys.on_pet_double_click()
         event.accept()
+
+    def _hit_region(self, pos: QPoint) -> str:
+        """按落点粗略划分头 / 身体 / 尾巴三个互动区。"""
+        w = max(1, self.width())
+        h = max(1, self.height())
+        if pos.x() > w * 0.78 and pos.y() > h * 0.45:
+            return "tail"
+        if pos.y() < h * 0.38:
+            return "head"
+        if pos.y() < h * 0.78:
+            return "body"
+        return "tail"
 
     def enterEvent(self, event):
         self.sys.boost_mood(2)

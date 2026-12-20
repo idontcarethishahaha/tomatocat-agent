@@ -1,48 +1,29 @@
-"""记账插件 - 番茄猫记账助手"""
+"""记账插件 - 番茄猫记账助手
+
+所有工具都走 tomatocat.accounting.AccountingStore，
+和桌面记账面板共用同一份工作区数据。
+"""
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 
+from tomatocat.accounting import EXPENSE, INCOME, AccountingError, AccountingStore
 from tomatocat.plugins import Plugin, tool
+
+
+def _money(value: float) -> str:
+    return f"¥{value:.2f}"
 
 
 class AccountingPlugin(Plugin):
     name = "accounting"
     desc = "番茄猫记账助手"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._data_dir: Path | None = None
-
-    def _ensure_data_dir(self) -> Path:
-        if self._data_dir is not None:
-            return self._data_dir
+    def _store(self) -> AccountingStore:
         base = self.context.workspace if self.context and self.context.workspace else Path.cwd()
-        self._data_dir = base / "accounting"
-        self._data_dir.mkdir(exist_ok=True)
-        return self._data_dir
-
-    def _get_month_file(self, year: int | None = None, month: int | None = None) -> Path:
-        if year is None or month is None:
-            now = datetime.now()
-            year = year or now.year
-            month = month or now.month
-        return self._ensure_data_dir() / f"{year}-{month:02d}.json"
-
-    def _read_month_data(self, year: int | None = None, month: int | None = None) -> dict:
-        file_path = self._get_month_file(year, month)
-        if file_path.exists():
-            with open(file_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        return {"expenses": [], "income": [], "budget": 0}
-
-    def _write_month_data(self, data: dict, year: int | None = None, month: int | None = None) -> None:
-        file_path = self._get_month_file(year, month)
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        return AccountingStore(Path(base) / "accounting")
 
     @tool(name="record_expense", description="记录一笔支出")
     async def record_expense(
@@ -60,37 +41,21 @@ class AccountingPlugin(Plugin):
             category: 支出类别（餐饮、交通、购物等）
             note: 备注
         """
+        store = self._store()
         try:
-            amount_val = float(str(amount).replace("元", "").strip())
-        except ValueError:
-            return f"喵？金额 '{amount}' 不对哦 (=｀ω´=)"
+            record = store.add_record(amount, category, note, EXPENSE)
+        except AccountingError as exc:
+            return f"喵？{exc} (=｀ω´=)"
 
-        now = datetime.now()
-        data = self._read_month_data()
-
-        record = {
-            "id": len(data["expenses"]) + 1,
-            "amount": amount_val,
-            "category": category,
-            "note": note,
-            "date": now.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-        data["expenses"].append(record)
-        self._write_month_data(data)
-
-        total_expense = sum(e["amount"] for e in data["expenses"])
-        budget = data.get("budget", 0)
-
-        msg = f"已记录支出：{category} ¥{amount_val:.2f}\n"
-        msg += f"本月总支出：¥{total_expense:.2f}"
-
-        if budget > 0:
-            remaining = budget - total_expense
+        stats = store.summary()
+        msg = f"已记录支出：{record['category']} {_money(record['amount'])}\n"
+        msg += f"本月总支出：{_money(stats['expense'])}"
+        if stats["budget"] > 0:
+            remaining = stats["budget"] - stats["expense"]
             if remaining >= 0:
-                msg += f"\n预算剩余：¥{remaining:.2f} (≧∇≦)ﾉ"
+                msg += f"\n预算剩余：{_money(remaining)} (≧∇≦)ﾉ"
             else:
-                msg += f"\n已超支：¥{abs(remaining):.2f} (・_・;)"
-
+                msg += f"\n已超支：{_money(abs(remaining))} (・_・;)"
         return msg
 
     @tool(name="record_income", description="记录一笔收入")
@@ -98,7 +63,7 @@ class AccountingPlugin(Plugin):
         self,
         event: object,
         amount: str,
-        category: str = "other",
+        category: str = "其他",
         note: str = "",
     ) -> str:
         """
@@ -109,26 +74,17 @@ class AccountingPlugin(Plugin):
             category: 收入类别（工资、奖金、红包等）
             note: 备注
         """
+        store = self._store()
         try:
-            amount_val = float(str(amount).replace("元", "").strip())
-        except ValueError:
-            return f"喵？金额 '{amount}' 不对哦 (=｀ω´=)"
+            record = store.add_record(amount, category, note, INCOME)
+        except AccountingError as exc:
+            return f"喵？{exc} (=｀ω´=)"
 
-        now = datetime.now()
-        data = self._read_month_data()
-
-        record = {
-            "id": len(data["income"]) + 1,
-            "amount": amount_val,
-            "category": category,
-            "note": note,
-            "date": now.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-        data["income"].append(record)
-        self._write_month_data(data)
-
-        total_income = sum(i["amount"] for i in data["income"])
-        return f"已记录收入：{category} ¥{amount_val:.2f}\n本月总收入：¥{total_income:.2f} (≧∇≦)ﾉ"
+        stats = store.summary()
+        return (
+            f"已记录收入：{record['category']} {_money(record['amount'])}\n"
+            f"本月总收入：{_money(stats['income'])} (≧∇≦)ﾉ"
+        )
 
     @tool(name="get_finance_summary", description="获取收支统计")
     async def get_finance_summary(
@@ -142,45 +98,41 @@ class AccountingPlugin(Plugin):
         Args:
             period: 统计周期（today/month）
         """
-        data = self._read_month_data()
-        now = datetime.now()
-
+        store = self._store()
         if period == "today":
-            today_str = now.strftime("%Y-%m-%d")
-            today_expenses = [e for e in data["expenses"] if e["date"].startswith(today_str)]
-            today_income = [i for i in data["income"] if i["date"].startswith(today_str)]
+            today = datetime.now().strftime("%Y-%m-%d")
+            records = [
+                item
+                for item in store.list_records()
+                if item["date"].startswith(today)
+            ]
+            expenses = [item for item in records if item["type"] == EXPENSE]
+            incomes = [item for item in records if item["type"] == INCOME]
+            total_expense = sum(item["amount"] for item in expenses)
+            total_income = sum(item["amount"] for item in incomes)
 
-            total_expense = sum(e["amount"] for e in today_expenses)
-            total_income = sum(i["amount"] for i in today_income)
-
-            msg = f"📊 今日收支\n"
-            msg += f"支出：¥{total_expense:.2f}\n"
-            msg += f"收入：¥{total_income:.2f}\n"
-            msg += f"结余：¥{total_income - total_expense:.2f}"
-
-            if today_expenses:
+            msg = "📊 今日收支\n"
+            msg += f"支出：{_money(total_expense)}\n"
+            msg += f"收入：{_money(total_income)}\n"
+            msg += f"结余：{_money(total_income - total_expense)}"
+            if expenses:
                 msg += "\n\n支出明细："
-                for e in today_expenses[:5]:
-                    msg += f"\n  {e['category']}: ¥{e['amount']:.2f}"
+                for item in expenses[:5]:
+                    msg += f"\n  {item['category']}: {_money(item['amount'])}"
             return msg
-        else:
-            total_expense = sum(e["amount"] for e in data["expenses"])
-            total_income = sum(i["amount"] for i in data["income"])
-            budget = data.get("budget", 0)
 
-            msg = f"📊 {now.month}月收支\n"
-            msg += f"支出：¥{total_expense:.2f}\n"
-            msg += f"收入：¥{total_income:.2f}\n"
-            msg += f"结余：¥{total_income - total_expense:.2f}"
-
-            if budget > 0:
-                remaining = budget - total_expense
-                if remaining >= 0:
-                    msg += f"\n预算剩余：¥{remaining:.2f} (≧∇≦)ﾉ"
-                else:
-                    msg += f"\n已超支：¥{abs(remaining):.2f} (・_・;)"
-
-            return msg
+        stats = store.summary()
+        msg = f"📊 {stats['month']}月收支\n"
+        msg += f"支出：{_money(stats['expense'])}\n"
+        msg += f"收入：{_money(stats['income'])}\n"
+        msg += f"结余：{_money(stats['balance'])}"
+        if stats["budget"] > 0:
+            remaining = stats["budget"] - stats["expense"]
+            if remaining >= 0:
+                msg += f"\n预算剩余：{_money(remaining)} (≧∇≦)ﾉ"
+            else:
+                msg += f"\n已超支：{_money(abs(remaining))} (・_・;)"
+        return msg
 
     @tool(name="get_category_breakdown", description="按分类统计收支")
     async def get_category_breakdown(
@@ -196,46 +148,44 @@ class AccountingPlugin(Plugin):
             period: 统计周期（today/month）
             type: 统计类型（expense/income/both）
         """
-        data = self._read_month_data()
-        now = datetime.now()
-
+        store = self._store()
         if period == "today":
-            today_str = now.strftime("%Y-%m-%d")
-            expenses = [e for e in data["expenses"] if e["date"].startswith(today_str)]
-            income = [i for i in data["income"] if i["date"].startswith(today_str)]
-            title = f"📊 今日分类统计"
+            today = datetime.now().strftime("%Y-%m-%d")
+            records = [
+                item
+                for item in store.list_records()
+                if item["date"].startswith(today)
+            ]
+            title = "📊 今日分类统计"
+            expense_total = sum(item["amount"] for item in records if item["type"] == EXPENSE)
+            income_total = sum(item["amount"] for item in records if item["type"] == INCOME)
         else:
-            expenses = data["expenses"]
-            income = data["income"]
-            title = f"📊 {now.month}月分类统计"
+            stats = store.summary()
+            records = store.list_records()
+            title = f"📊 {stats['month']}月分类统计"
+            expense_total = stats["expense"]
+            income_total = stats["income"]
 
-        def _group(records: list[dict]) -> dict[str, float]:
-            result: dict[str, float] = {}
-            for r in records:
-                cat = r.get("category", "其他")
-                result[cat] = result.get(cat, 0) + r["amount"]
-            return dict(sorted(result.items(), key=lambda x: x[1], reverse=True))
-
-        msg = title + "\n"
-
-        if type in ("expense", "both") and expenses:
-            exp_by_cat = _group(expenses)
-            total_exp = sum(exp_by_cat.values())
-            msg += f"\n💰 支出（共 ¥{total_exp:.2f}）\n"
-            for cat, amount in exp_by_cat.items():
-                pct = (amount / total_exp * 100) if total_exp > 0 else 0
+        def _lines(kind: str, total: float, label: str) -> list[str]:
+            grouped: dict[str, float] = {}
+            for item in records:
+                if item["type"] != kind:
+                    continue
+                grouped[item["category"]] = grouped.get(item["category"], 0) + item["amount"]
+            if not grouped:
+                return []
+            lines = [f"\n{label}（共 {_money(total)}）"]
+            for name, amount in sorted(grouped.items(), key=lambda pair: pair[1], reverse=True):
+                pct = amount / total * 100 if total > 0 else 0
                 bar = "█" * int(pct / 10)
-                msg += f"  {cat}: ¥{amount:.2f} ({pct:.0f}%) {bar}\n"
+                lines.append(f"  {name}: {_money(amount)} ({pct:.0f}%) {bar}")
+            return lines
 
-        if type in ("income", "both") and income:
-            inc_by_cat = _group(income)
-            total_inc = sum(inc_by_cat.values())
-            msg += f"\n💵 收入（共 ¥{total_inc:.2f}）\n"
-            for cat, amount in inc_by_cat.items():
-                pct = (amount / total_inc * 100) if total_inc > 0 else 0
-                bar = "█" * int(pct / 10)
-                msg += f"  {cat}: ¥{amount:.2f} ({pct:.0f}%) {bar}\n"
-
+        msg = title
+        if type in ("expense", "both"):
+            msg += "\n".join(_lines(EXPENSE, expense_total, "💰 支出"))
+        if type in ("income", "both"):
+            msg += "\n".join(_lines(INCOME, income_total, "💵 收入"))
         return msg
 
     @tool(name="set_budget", description="设置月度预算")
@@ -251,12 +201,35 @@ class AccountingPlugin(Plugin):
             amount: 预算金额
         """
         try:
-            amount_val = float(str(amount).replace("元", "").strip())
-        except ValueError:
-            return f"喵？金额 '{amount}' 不对哦 (=｀ω´=)"
+            value = self._store().set_budget(amount)
+        except AccountingError as exc:
+            return f"喵？{exc} (=｀ω´=)"
+        return f"已设置本月预算：{_money(value)} 要省着花哦 (｡•ᴗ-｡)♡"
 
-        data = self._read_month_data()
-        data["budget"] = amount_val
-        self._write_month_data(data)
+    @tool(name="get_monthly_report", description="生成或读取月度账单报告")
+    async def get_monthly_report(
+        self,
+        event: object,
+        month: str = "",
+    ) -> str:
+        """
+        生成或读取月度账单报告
 
-        return f"已设置本月预算：¥{amount_val:.2f} 要省着花哦 (｡•ᴗ-｡)♡"
+        Args:
+            month: 月份，格式 YYYY-MM；留空表示上个月
+        """
+        store = self._store()
+        now = datetime.now()
+        if month.strip():
+            try:
+                parsed = datetime.strptime(month.strip(), "%Y-%m")
+            except ValueError:
+                return "喵？月份格式要写成 2026-10 这样 (=｀ω´=)"
+            year, month_no = parsed.year, parsed.month
+        else:
+            index = now.year * 12 + (now.month - 1) - 1
+            year, month_no = index // 12, index % 12 + 1
+
+        if not store.has_report(year, month_no) and store.summary(year, month_no)["count"] == 0:
+            return f"{year} 年 {month_no} 月还没有记账记录喵，先记几笔吧 (｡•ᴗ-｡)♡"
+        return store.generate_report(year, month_no)

@@ -13,9 +13,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, AsyncIterator
 
@@ -30,9 +31,12 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
+from ..accounting import EXPENSE, AccountingError, AccountingStore
 from ..games.gomoku import CAT, EMPTY, HUMAN, Board, GomokuAI
+from ..journal import JournalError, JournalStore
 from ..proactive.reminders import LocalReminders
 from .base import Channel
+from .doc_parse import parse_document
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +250,15 @@ class WebChannel(Channel):
     def _build_app(self) -> FastAPI:
         app = FastAPI(title="TomatoCat Web", docs_url=None, redoc_url=None)
         app.mount("/uploads", StaticFiles(directory=str(self._upload_dir)), name="uploads")
+        # 小游戏的独立静态页（前端单页，通过 iframe 打开）
+        for _game in ("pudding", "fish", "plant", "omurice"):
+            _game_dir = Path(__file__).parent / _game
+            if _game_dir.is_dir():
+                app.mount(
+                    f"/{_game}",
+                    StaticFiles(directory=str(_game_dir), html=True),
+                    name=_game,
+                )
 
         @app.get("/", response_class=HTMLResponse)
         async def index() -> HTMLResponse:
@@ -394,13 +407,40 @@ class WebChannel(Channel):
                 }
             )
 
+        @app.post("/api/parse-file")
+        async def parse_file(payload: dict | None = None) -> JSONResponse:
+            """桌面端把文件拖到猫猫身上后，解析本地 PDF / Word 正文。"""
+            raw_path = str((payload or {}).get("path") or "")
+            result = parse_document(raw_path)
+            return JSONResponse(
+                result, status_code=200 if result.get("ok") else 400
+            )
+
         # ── 桌面小工具：番茄钟 / 备忘录 / 日历 ────────────────────
         # 数据落在 workspace 下并沿用原桌面版的 JSON 格式，Agent 也能读到
         ws_root = self._upload_dir.parent
         timer_file = ws_root / "tomato_timer_state.json"
         memo_file = ws_root / "memos.json"
-        journal_dir = ws_root / "memory" / "journal"
+        # 浏览器轻量版与桌面端共用同一份加密手账数据
+        journal_store = JournalStore(ws_root / "journal")
+        journal_activity = {"at": 0.0}
         reminder_service = LocalReminders(ws_root)
+
+        def _journal_touch() -> None:
+            journal_activity["at"] = time.time()
+
+        def _journal_expire() -> None:
+            """闲置超过配置时长时自动上锁，丢弃内存里的密钥。"""
+            if not journal_store.unlocked or not journal_activity["at"]:
+                return
+            idle = time.time() - journal_activity["at"]
+            if idle > journal_store.autolock_minutes * 60:
+                journal_store.lock()
+                journal_activity["at"] = 0.0
+
+        def _journal_locked() -> bool:
+            _journal_expire()
+            return not journal_store.unlocked
 
         def _read_json(path: Path, default: Any) -> Any:
             try:
@@ -503,38 +543,130 @@ class WebChannel(Channel):
                 _write_json(memo_file, kept)
             return JSONResponse({"ok": changed})
 
-        @app.get("/api/journal")
-        async def journal_index(month: str = "") -> JSONResponse:
-            """返回有日记的日期；传 month（YYYY-MM）则只返回该月。"""
-            dates: list[str] = []
-            if journal_dir.is_dir():
-                for path in journal_dir.glob("*.md"):
-                    stem = path.stem[:10]
-                    try:
-                        date.fromisoformat(stem)
-                    except ValueError:
-                        continue
-                    if month and not stem.startswith(month):
-                        continue
-                    dates.append(stem)
-            dates.sort()
-            return JSONResponse({"dates": dates})
+        # ── 电子手账（与桌面端共用 workspace/journal 加密数据）─────
+        _LOCKED = {"error": "locked", "locked": True}
 
-        @app.get("/api/journal/{day}")
-        async def journal_read(day: str) -> JSONResponse:
-            try:
-                parsed = date.fromisoformat(day)
-            except ValueError:
-                return JSONResponse({"error": "invalid date"}, status_code=400)
-            path = journal_dir / f"{parsed.isoformat()}.md"
-            if not path.is_file():
-                return JSONResponse({"error": "not found"}, status_code=404)
+        @app.get("/api/journal/status")
+        async def journal_status() -> JSONResponse:
+            journal_store.reload_config()
+            _journal_expire()
+            if journal_store.unlocked:
+                _journal_touch()
             return JSONResponse(
                 {
-                    "date": parsed.isoformat(),
-                    "text": path.read_text(encoding="utf-8", errors="replace"),
+                    "initialized": journal_store.initialized,
+                    "unlocked": journal_store.unlocked,
+                    "autolock_minutes": journal_store.autolock_minutes,
                 }
             )
+
+        @app.post("/api/journal/initialize")
+        async def journal_initialize(payload: dict | None = None) -> JSONResponse:
+            password = str((payload or {}).get("password") or "")
+            journal_store.reload_config()
+            try:
+                journal_store.initialize(password)
+            except JournalError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            _journal_touch()
+            return JSONResponse({"ok": True, "unlocked": True})
+
+        @app.post("/api/journal/unlock")
+        async def journal_unlock(payload: dict | None = None) -> JSONResponse:
+            password = str((payload or {}).get("password") or "")
+            journal_store.reload_config()
+            try:
+                journal_store.unlock(password)
+            except JournalError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            _journal_touch()
+            return JSONResponse({"ok": True, "unlocked": True})
+
+        @app.post("/api/journal/lock")
+        async def journal_lock() -> JSONResponse:
+            journal_store.lock()
+            journal_activity["at"] = 0.0
+            return JSONResponse({"ok": True, "locked": True})
+
+        @app.get("/api/journal")
+        async def journal_index(month: str = "") -> JSONResponse:
+            if _journal_locked():
+                return JSONResponse(_LOCKED, status_code=401)
+            entries = journal_store.list_entries()
+            if month:
+                entries = [item for item in entries if item["date"].startswith(month)]
+            _journal_touch()
+            return JSONResponse(
+                {
+                    "entries": entries,
+                    "dates": sorted({item["date"] for item in entries}),
+                }
+            )
+
+        @app.get("/api/journal/entry/{entry_id}")
+        async def journal_entry(entry_id: str) -> JSONResponse:
+            if _journal_locked():
+                return JSONResponse(_LOCKED, status_code=401)
+            try:
+                entry = journal_store.get_entry(entry_id)
+            except JournalError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=404)
+            _journal_touch()
+            return JSONResponse({"entry": entry})
+
+        @app.post("/api/journal")
+        async def journal_create(payload: dict | None = None) -> JSONResponse:
+            if _journal_locked():
+                return JSONResponse(_LOCKED, status_code=401)
+            body = payload or {}
+            try:
+                entry = journal_store.create_entry(
+                    date_text=body.get("date"),
+                    title=str(body.get("title") or ""),
+                    mood=str(body.get("mood") or ""),
+                    weather=str(body.get("weather") or ""),
+                    tags=body.get("tags"),
+                    html_text=str(body.get("html") or ""),
+                    allow_cat=bool(body.get("allow_cat")),
+                )
+            except JournalError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            _journal_touch()
+            return JSONResponse({"entry": entry}, status_code=201)
+
+        @app.put("/api/journal/entry/{entry_id}")
+        async def journal_update(
+            entry_id: str, payload: dict | None = None
+        ) -> JSONResponse:
+            if _journal_locked():
+                return JSONResponse(_LOCKED, status_code=401)
+            body = payload or {}
+            fields: dict[str, Any] = {}
+            if "date" in body:
+                fields["date_text"] = body.get("date")
+            for key in ("title", "mood", "weather"):
+                if key in body:
+                    fields[key] = str(body.get(key) or "")
+            if "tags" in body:
+                fields["tags"] = body.get("tags")
+            # 只有前端确实改了正文才写 html，避免轻量版覆盖桌面端的富文本
+            if "html" in body:
+                fields["html_text"] = str(body.get("html") or "")
+            if "allow_cat" in body:
+                fields["allow_cat"] = bool(body.get("allow_cat"))
+            try:
+                entry = journal_store.update_entry(entry_id, **fields)
+            except JournalError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            _journal_touch()
+            return JSONResponse({"entry": entry})
+
+        @app.delete("/api/journal/entry/{entry_id}")
+        async def journal_delete(entry_id: str) -> JSONResponse:
+            if _journal_locked():
+                return JSONResponse(_LOCKED, status_code=401)
+            _journal_touch()
+            return JSONResponse({"ok": journal_store.delete_entry(entry_id)})
 
         # ── 本地提醒：待办拖欠 / 生日 / 节日 ─────────────────────
         @app.get("/api/reminders")
@@ -556,6 +688,142 @@ class WebChannel(Channel):
         async def delete_birthday(birthday_id: str) -> JSONResponse:
             ok = reminder_service.delete_birthday(birthday_id)
             return JSONResponse({"ok": ok, **reminder_service.snapshot()})
+
+        # ── 记账：和桌面版、聊天工具共用 workspace/accounting ─────
+        account_store = AccountingStore(ws_root / "accounting")
+
+        def _accounting_payload(year: int | None, month: int | None) -> dict[str, Any]:
+            summary = account_store.summary(year, month)
+            records = account_store.list_records(summary["year"], summary["month"])
+            return {
+                "summary": summary,
+                # 新的排在前面，前端直接渲染
+                "records": list(reversed(records)),
+                "categories": account_store.categories(),
+            }
+
+        @app.get("/api/accounting")
+        async def get_accounting(year: int | None = None, month: int | None = None) -> JSONResponse:
+            return JSONResponse(_accounting_payload(year, month))
+
+        @app.post("/api/accounting")
+        async def add_accounting(payload: dict | None = None) -> JSONResponse:
+            body = payload or {}
+            try:
+                record = account_store.add_record(
+                    body.get("amount"),
+                    str(body.get("category") or ""),
+                    str(body.get("note") or ""),
+                    str(body.get("type") or EXPENSE),
+                    body.get("when") or None,
+                )
+            except AccountingError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            year, month = int(record["date"][:4]), int(record["date"][5:7])
+            return JSONResponse({"record": record, **_accounting_payload(year, month)})
+
+        @app.delete("/api/accounting/{record_id}")
+        async def delete_accounting(
+            record_id: str,
+            year: int | None = None,
+            month: int | None = None,
+        ) -> JSONResponse:
+            if not account_store.delete_record(record_id, year, month):
+                return JSONResponse({"error": "record not found"}, status_code=404)
+            return JSONResponse(_accounting_payload(year, month))
+
+        @app.post("/api/accounting/budget")
+        async def save_accounting_budget(payload: dict | None = None) -> JSONResponse:
+            body = payload or {}
+            try:
+                account_store.set_budget(body.get("amount"), body.get("year"), body.get("month"))
+            except AccountingError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            return JSONResponse(_accounting_payload(body.get("year"), body.get("month")))
+
+        # ── 每日签到与扭蛋 ─────────────────────────────────────
+        checkin_file = ws_root / "checkin.json"
+        stickers = [
+            ("🐟", "摸鱼猫"), ("🐠", "热带鱼"), ("🐚", "贝壳"), ("🦐", "小虾"),
+            ("🍅", "番茄"), ("🧶", "毛线球"), ("🐾", "小脚印"), ("🌙", "月亮猫"),
+            ("☂️", "雨天猫"), ("🍩", "甜甜圈"), ("🎣", "钓鱼猫"), ("🧋", "奶茶"),
+            ("🪴", "小盆栽"), ("🛏️", "赖床猫"), ("🧀", "奶酪"), ("🏆", "金猫奖杯"),
+        ]
+
+        def _checkin_state() -> dict[str, Any]:
+            raw = _read_json(checkin_file, {})
+            raw = raw if isinstance(raw, dict) else {}
+            days = sorted({d for d in (raw.get("days") or []) if isinstance(d, str)})
+            collection = [c for c in (raw.get("collection") or []) if isinstance(c, str)]
+            return {
+                "days": days,
+                "tickets": max(0, int(raw.get("tickets") or 0)),
+                "collection": collection,
+            }
+
+        def _streak(days: set[str]) -> int:
+            cursor = date.today()
+            if cursor.isoformat() not in days:
+                cursor = cursor - timedelta(days=1)
+            count = 0
+            while cursor.isoformat() in days:
+                count += 1
+                cursor = cursor - timedelta(days=1)
+            return count
+
+        def _checkin_payload(state: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "signed": date.today().isoformat() in set(state["days"]),
+                "streak": _streak(set(state["days"])),
+                "tickets": state["tickets"],
+                "collection": state["collection"],
+                "stickers": [{"emoji": emoji, "name": name} for emoji, name in stickers],
+            }
+
+        @app.get("/api/checkin")
+        async def get_checkin() -> JSONResponse:
+            return JSONResponse(_checkin_payload(_checkin_state()))
+
+        @app.post("/api/checkin")
+        async def do_checkin() -> JSONResponse:
+            state = _checkin_state()
+            today = date.today().isoformat()
+            if today in state["days"]:
+                return JSONResponse({**_checkin_payload(state), "already": True})
+            state["days"].append(today)
+            # 连续第 7/14/21… 天额外再送一张扭蛋券
+            bonus = 1 if _streak(set(state["days"])) % 7 == 0 else 0
+            state["tickets"] += 1 + bonus
+            _write_json(checkin_file, state)
+            return JSONResponse(
+                {**_checkin_payload(state), "already": False, "reward": 1 + bonus}
+            )
+
+        @app.post("/api/checkin/gacha")
+        async def do_gacha() -> JSONResponse:
+            state = _checkin_state()
+            if state["tickets"] <= 0:
+                return JSONResponse(
+                    {"error": "还没有扭蛋券，先签到喵~", **_checkin_payload(state)},
+                    status_code=400,
+                )
+            owned = set(state["collection"])
+            pool = [emoji for emoji, _ in stickers if emoji not in owned]
+            # 没抽过的优先；全集齐了就随机重复一只当纪念
+            picked = random.choice(pool or [emoji for emoji, _ in stickers])
+            repeated = picked in owned
+            if not repeated:
+                state["collection"].append(picked)
+            state["tickets"] -= 1
+            _write_json(checkin_file, state)
+            name = next((n for emoji, n in stickers if emoji == picked), "")
+            return JSONResponse(
+                {
+                    **_checkin_payload(state),
+                    "sticker": {"emoji": picked, "name": name},
+                    "repeated": repeated,
+                }
+            )
 
         # ── 小游戏：和猫猫下五子棋 ─────────────────────────────
         # 无状态接口：前端把整盘棋传上来，AI 想一步再返回
@@ -588,6 +856,47 @@ class WebChannel(Channel):
             return JSONResponse(
                 {"move": list(move) if move else None, "outcome": outcome}
             )
+
+        # ── 俄罗斯方块：只记录最高分，猫猫不下场 ──────────────────
+        tetris_file = ws_root / "tetris_scores.json"
+
+        def _read_tetris() -> dict[str, int]:
+            try:
+                raw = json.loads(tetris_file.read_text("utf-8"))
+            except (OSError, ValueError):
+                raw = {}
+            return {
+                "best": int(raw.get("best") or 0),
+                "plays": int(raw.get("plays") or 0),
+                "last": int(raw.get("last") or 0),
+            }
+
+        @app.get("/api/games/tetris/score")
+        def tetris_get_score() -> JSONResponse:
+            return JSONResponse({"ok": True, **_read_tetris()})
+
+        @app.post("/api/games/tetris/score")
+        def tetris_submit_score(payload: dict | None = None) -> JSONResponse:
+            body = payload or {}
+            try:
+                score = max(0, int(body.get("score") or 0))
+                lines = max(0, int(body.get("lines") or 0))
+            except (TypeError, ValueError):
+                return JSONResponse({"error": "invalid score"}, status_code=400)
+
+            data = _read_tetris()
+            record = score > data["best"]
+            data["best"] = max(data["best"], score)
+            data["plays"] += 1
+            data["last"] = score
+            data["last_lines"] = lines
+            try:
+                tetris_file.write_text(
+                    json.dumps(data, ensure_ascii=False), encoding="utf-8"
+                )
+            except OSError:
+                logger.warning("tetris score save failed")
+            return JSONResponse({"ok": True, "record": record, **data})
 
         @app.post("/api/chat")
         async def chat(payload: dict) -> StreamingResponse:
@@ -723,7 +1032,7 @@ _ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
 </svg>"""
 
 _SW_JS = """
-const CACHE = "tomato-shell-v9";
+const CACHE = "tomato-shell-v14";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/icon.svg", "/favicon.ico"])));
   self.skipWaiting();

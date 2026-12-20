@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS memory_items (
     content_hash  TEXT NOT NULL,
     reinforcement INTEGER NOT NULL DEFAULT 1,
     emotional_weight INTEGER NOT NULL DEFAULT 0,
+    bond_snapshot INTEGER NOT NULL DEFAULT 0,
     session_key   TEXT NOT NULL DEFAULT '',
     source_kind   TEXT NOT NULL DEFAULT '',
     confidence    REAL NOT NULL DEFAULT 1.0,
@@ -67,6 +68,7 @@ class MemoryItem:
     content_hash: str
     reinforcement: int = 1
     emotional_weight: int = 0
+    bond_snapshot: int = 0
     session_key: str = ""
     source_kind: str = ""
     confidence: float = 1.0
@@ -94,6 +96,9 @@ class MemoryItem:
             content_hash=row["content_hash"],
             reinforcement=row["reinforcement"],
             emotional_weight=row["emotional_weight"],
+            bond_snapshot=(
+                row["bond_snapshot"] if "bond_snapshot" in row.keys() else 0
+            ),
             session_key=row["session_key"],
             source_kind=row["source_kind"],
             confidence=row["confidence"],
@@ -162,6 +167,7 @@ class VectorMemoryStore:
             "confidence": "REAL NOT NULL DEFAULT 1.0",
             "source_trust": "REAL NOT NULL DEFAULT 1.0",
             "superseded_by": "TEXT",
+            "bond_snapshot": "INTEGER NOT NULL DEFAULT 0",
         }
         for name, declaration in migrations.items():
             if name not in columns:
@@ -197,6 +203,7 @@ class VectorMemoryStore:
         source_ref: str | None = None,
         happened_at: str | None = None,
         emotional_weight: int = 0,
+        bond_snapshot: int = 0,
         session_key: str = "",
         source_kind: str = "",
         confidence: float = 1.0,
@@ -221,9 +228,10 @@ class VectorMemoryStore:
                 item_id = row["id"]
                 self._conn.execute(
                     "UPDATE memory_items SET reinforcement = reinforcement + 1, "
-                    "emotional_weight = MAX(emotional_weight, ?), updated_at = ?, "
+                    "emotional_weight = MAX(emotional_weight, ?), "
+                    "bond_snapshot = MAX(bond_snapshot, ?), updated_at = ?, "
                     "status = 'active', superseded_by = NULL WHERE id = ?",
-                    (emotional_weight, now, item_id),
+                    (emotional_weight, bond_snapshot, now, item_id),
                 )
                 self._conn.commit()
                 updated = self._conn.execute(
@@ -239,12 +247,12 @@ class VectorMemoryStore:
             self._conn.execute(
                 """INSERT INTO memory_items
                    (id, memory_type, summary, content_hash, reinforcement, emotional_weight,
-                    session_key, source_kind, confidence, source_trust, extra_json,
+                    bond_snapshot, session_key, source_kind, confidence, source_trust, extra_json,
                     source_ref, happened_at, status, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
+                   VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
                 (
                     item_id, memory_type, summary, content_h, emotional_weight,
-                    session_key, source_kind, confidence, source_trust, extra_json,
+                    bond_snapshot, session_key, source_kind, confidence, source_trust, extra_json,
                     source_ref, happened_at, now, now,
                 ),
             )
@@ -428,6 +436,10 @@ class VectorMemoryStore:
                 # 情绪加权：情绪越强烈的记忆越容易被想起，最多 +15%
                 if item.emotional_weight > 0:
                     score *= 1.0 + 0.15 * (min(item.emotional_weight, 10) - 1) / 9.0
+
+                # 关系加权：形成于亲近阶段的记忆更显著，最多 +15%
+                if item.bond_snapshot > 0:
+                    score *= 1.0 + 0.15 * min(item.bond_snapshot, 100) / 100.0
 
                 if score >= min_score:
                     hits.append(MemoryHit(item=item, score=min(score, 1.0), match_type=match_type))

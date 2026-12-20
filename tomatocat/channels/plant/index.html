@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>我的小植物</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    background: linear-gradient(180deg, #FDF8EC 0%, #F6EFE2 100%);
+    color: #4a4436; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  header { padding: 14px 18px 0; }
+  .title-row { display: flex; align-items: center; gap: 8px; }
+  .title-row b { font-size: 16px; color: #3f3a2e; }
+  .title-row small { font-size: 12px; color: #a5a094; }
+  .stats { display: flex; gap: 8px; margin-top: 8px; }
+  .stat {
+    flex: 1; background: rgba(255,255,255,.75); border: 1px solid #efe9db;
+    border-radius: 12px; padding: 7px 10px;
+  }
+  .stat span { display: block; font-size: 11px; color: #a5a094; }
+  .stat b { display: block; margin-top: 2px; font-size: 15px; color: #c1603f; }
+  #stage {
+    flex: 1; position: relative; min-height: 0; margin: 10px 14px;
+    border-radius: 18px; border: 1px solid #efe6d5; overflow: hidden;
+    background: #F7EEDC;
+  }
+  #cvs { position: absolute; image-rendering: pixelated; display: block; }
+  .bubble {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    max-width: 80%; padding: 7px 14px; border-radius: 14px;
+    background: rgba(255,255,255,.92); border: 1px solid #efe8d9;
+    font-size: 12.5px; color: #6a6457; text-align: center;
+    box-shadow: 0 4px 14px rgba(120,100,60,.08);
+  }
+  .foot { padding: 0 18px 14px; }
+  .actions { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; padding: 12px 0; border-radius: 14px; border: 1px solid #e8e2d3;
+    background: #fff; font-size: 14px; color: #6a6459; cursor: pointer;
+    font-family: inherit; transition: transform .12s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: #eaf4ea; border-color: #b7d3bb; color: #3f7a4a; font-weight: 600; }
+  .btn.warm { background: #fdf1e4; border-color: #e8c9a6; color: #b4753f; font-weight: 600; }
+  .btn:disabled {
+    background: #f5f3ec; border-color: #e8e4da; color: #b9b3a5;
+    font-weight: 400; transform: none; cursor: default;
+  }
+  .album { display: flex; align-items: center; gap: 10px; margin-top: 9px; padding: 0 4px; }
+  .album-label { font-size: 11.5px; color: #a5a094; margin-right: 2px; }
+  .album-item {
+    display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 5px;
+    border-radius: 10px; background: rgba(255,255,255,.7); border: 1px solid #efe9db;
+    font-size: 11.5px; color: #8a8375; cursor: pointer;
+  }
+  .album-item.now { border-color: #d8b98e; background: #fdf5e6; color: #b4753f; }
+  .album-item img { width: 16px; height: 16px; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title-row"><b>🪴 我的小植物</b><small id="kindName">番茄</small></div>
+    <div class="stats">
+      <div class="stat"><span>陪伴</span><b id="sDays">0 天</b></div>
+      <div class="stat"><span>连续浇水</span><b id="sStreak">0 天</b></div>
+      <div class="stat"><span>阶段</span><b id="sStage">种子</b></div>
+    </div>
+  </header>
+
+  <div id="stage">
+    <canvas id="cvs" width="320" height="180"></canvas>
+    <div class="bubble" id="bubble">挑一盆喜欢的，每天浇点水喵~</div>
+  </div>
+
+  <div class="foot">
+    <div class="actions">
+      <button class="btn primary" id="waterBtn" type="button">💧 浇水</button>
+      <button class="btn warm" id="harvestBtn" type="button" disabled>🌾 收获</button>
+      <button class="btn" id="patBtn" type="button">🐾 摸摸</button>
+      <button class="btn" id="swapBtn" type="button">🌱 换一盆</button>
+    </div>
+    <div class="album">
+      <span class="album-label">图鉴</span>
+      <div class="album-item now" data-kind="0"><img src="assets/items/tomato.png" alt=""><b id="cTomato">0</b></div>
+      <div class="album-item" data-kind="1"><img src="assets/items/carrot.png" alt=""><b id="cCarrot">0</b></div>
+      <div class="album-item" data-kind="2"><img src="assets/items/wheat.png" alt=""><b id="cWheat">0</b></div>
+    </div>
+  </div>
+
+<script>
+const KEY = "tc_plant_v2";
+const DAY_MS = 86400000;
+const KINDS = [
+  { id: "tomato", name: "番茄", img: "assets/crops/tomato-stages.png" },
+  { id: "carrot", name: "胡萝卜", img: "assets/crops/carrot-stages.png" },
+  { id: "wheat", name: "小麦", img: "assets/crops/wheat-stages.png" },
+];
+const STAGE_NAMES = ["种子", "幼苗", "长大", "成熟"];
+// 浇水天数 → 生长阶段
+const STAGE_AT = [0, 1, 3, 5];
+
+const cvs = document.getElementById("cvs");
+const ctx = cvs.getContext("2d");
+const bubble = document.getElementById("bubble");
+const stageBox = document.getElementById("stage");
+const waterBtn = document.getElementById("waterBtn");
+const harvestBtn = document.getElementById("harvestBtn");
+
+const images = {};
+KINDS.forEach(k => { const im = new Image(); im.src = k.img; images[k.id] = im; });
+const sfxWater = new Audio("assets/watering.wav");
+const sfxPop = new Audio("assets/harvest-pop.wav");
+sfxWater.volume = 0.35;
+sfxPop.volume = 0.4;
+
+let plant = load();
+let waterAt = 0;
+let patAt = 0;
+let hearts = [];
+let zoom = 1;
+
+function load() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { raw = null; }
+  if (!raw || typeof raw !== "object") raw = {};
+  const counts = {};
+  KINDS.forEach(k => { counts[k.id] = Math.max(0, Number((raw.counts || {})[k.id]) || 0); });
+  return {
+    kind: Math.min(2, Math.max(0, Number(raw.kind) || 0)),
+    days: Array.isArray(raw.days) ? [...new Set(raw.days.filter(d => typeof d === "string"))] : [],
+    last: String(raw.last || ""),
+    started: String(raw.started || ""),
+    counts,
+  };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(plant)); }
+
+function dayStr(d = new Date()) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function dayDiff(a, b) {
+  return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / DAY_MS);
+}
+function stageIndex(n) {
+  let s = 0;
+  STAGE_AT.forEach((at, i) => { if (n >= at) s = i; });
+  return s;
+}
+function streak() {
+  if (!plant.days.length) return 0;
+  const set = new Set(plant.days);
+  let cur = new Date();
+  if (!set.has(dayStr(cur))) cur = new Date(cur.getTime() - DAY_MS);
+  let n = 0;
+  while (set.has(dayStr(cur))) { n++; cur = new Date(cur.getTime() - DAY_MS); }
+  return n;
+}
+function gapDays() {
+  if (!plant.last) return 0;
+  return dayDiff(plant.last, dayStr());
+}
+function companionDays() {
+  if (!plant.started) return 0;
+  return Math.max(1, dayDiff(plant.started, dayStr()) + 1);
+}
+function todayDone() { return plant.last === dayStr(); }
+
+function say(text) { bubble.textContent = text; }
+
+/* ── 像素场景 ───────────────────────────────────── */
+function resize() {
+  const w = stageBox.clientWidth, h = stageBox.clientHeight;
+  zoom = Math.max(1, Math.floor(Math.min(w / 320, h / 180)));
+  const cw = 320 * zoom, ch = 180 * zoom;
+  cvs.width = 320;
+  cvs.height = 180;
+  cvs.style.width = cw + "px";
+  cvs.style.height = ch + "px";
+  cvs.style.left = Math.round((w - cw) / 2) + "px";
+  cvs.style.top = Math.round((h - ch) / 2) + "px";
+  ctx.imageSmoothingEnabled = false;
+}
+
+function px(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+function drawRoom() {
+  // 墙 + 壁纸竖纹
+  px(0, 0, 320, 180, "#F8F0DE");
+  for (let x = 0; x < 320; x += 22) px(x, 0, 1, 138, "#F3E7D1");
+  px(0, 132, 320, 6, "#EDDCC0");
+  // 地板
+  px(0, 138, 320, 42, "#EAD6B4");
+  px(0, 138, 320, 2, "#DCC29B");
+  for (let x = 8; x < 320; x += 24) px(x, 140, 1, 40, "#E2CBA6");
+
+  // 窗户
+  const wx = 236, wy = 20, ww = 62, wh = 74;
+  px(wx - 5, wy - 5, ww + 10, wh + 10, "#CB9C6D");
+  px(wx - 3, wy - 3, ww + 6, wh + 6, "#E2C49B");
+  px(wx, wy, ww, wh, "#BFE3F2");
+  px(wx, wy, ww, 26, "#CFEAF5");
+  px(wx + 8, wy + 22, 14, 4, "#FFFFFF");
+  px(wx + 12, wy + 18, 8, 4, "#FFFFFF");
+  px(wx + 38, wy + 44, 16, 3, "#FFFFFF");
+  px(wx + 29, wy, 3, wh, "#CB9C6D");
+  px(wx, wy + 34, ww, 3, "#CB9C6D");
+  px(wx - 8, wy + wh + 6, ww + 16, 5, "#D8A876");
+  px(wx - 8, wy + wh + 6, ww + 16, 1, "#E8BE90");
+
+  // 从窗口洒下的阳光
+  ctx.fillStyle = "rgba(255,235,168,.30)";
+  ctx.beginPath();
+  ctx.moveTo(wx + 4, wy + wh + 10);
+  ctx.lineTo(wx + ww - 4, wy + wh + 10);
+  ctx.lineTo(wx + ww - 46, 138);
+  ctx.lineTo(wx - 66, 138);
+  ctx.closePath();
+  ctx.fill();
+
+  // 左墙小木架
+  px(16, 82, 76, 4, "#CB9C6D");
+  px(16, 86, 76, 1, "#B98A5E");
+  px(22, 87, 4, 7, "#B98A5E");
+  px(82, 87, 4, 7, "#B98A5E");
+  // 架上的小盆
+  px(26, 74, 12, 8, "#C97B55");
+  px(26, 72, 12, 3, "#E8A57E");
+  px(30, 66, 1, 6, "#6E9B57");
+  px(35, 64, 1, 8, "#6E9B57");
+  px(31, 68, 4, 1, "#88B36B");
+  // 罐子
+  px(50, 70, 10, 12, "#D9C29A");
+  px(50, 70, 10, 2, "#E7D3B0");
+  px(66, 72, 9, 10, "#A8C4D8");
+  px(66, 72, 9, 2, "#C2D9E8");
+  // 墙上小画
+  px(104, 52, 26, 20, "#CB9C6D");
+  px(107, 55, 20, 14, "#F4E3C4");
+  px(110, 64, 14, 4, "#9BC27D");
+  px(110, 60, 4, 4, "#9BC27D");
+  px(120, 61, 3, 3, "#F2C14E");
+}
+
+function drawPot() {
+  // 地毯
+  px(120, 159, 80, 2, "#EFDDC1");
+  px(112, 161, 96, 3, "#EFDDC1");
+  px(108, 164, 104, 3, "#E8D3B2");
+  px(120, 167, 80, 2, "#E2CBA6");
+  // 影子
+  ctx.fillStyle = "rgba(150,120,80,.16)";
+  ctx.beginPath(); ctx.ellipse(160, 170, 42, 6, 0, 0, Math.PI * 2); ctx.fill();
+  // 盆身（像素阶梯）
+  const bodyTop = 136, bodyBot = 166;
+  for (let i = 0; i < 30; i += 2) {
+    const w = 44 - Math.round(i * 0.45);
+    px(160 - w, bodyTop + i, w * 2, 2, i < 8 ? "#D98E6A" : "#CE805A");
+  }
+  // 高光 / 暗部
+  px(142, 140, 3, 22, "#E8A57E");
+  px(178, 140, 3, 24, "#B96E4B");
+  // 盆沿
+  px(134, 130, 52, 8, "#E8A57E");
+  px(134, 130, 52, 2, "#F2B891");
+  px(134, 136, 52, 2, "#C97B55");
+  // 泥土
+  px(141, 132, 38, 6, "#8A6247");
+  px(144, 133, 10, 2, "#9A7053");
+  px(162, 134, 14, 2, "#7A563E");
+}
+
+function plantBox() {
+  // 阶段越高画得越大：16x16 精灵 ×2~5 倍，底部对齐土面（种子阶段要小巧）
+  const s = [2, 3, 4, 5][stageIndex(plant.days.length)] || 2;
+  const size = 16 * s;
+  return { w: size, h: size, s, x: 160 - size / 2, y: 136 - size };
+}
+
+function drawPlant(t) {
+  const kind = KINDS[plant.kind];
+  const img = images[kind.id];
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const stage = stageIndex(plant.days.length);
+  const wilt = gapDays() >= 3 && stage < 3;
+  const box = plantBox();
+  const sway = Math.round(Math.sin(t / 900) * 1);
+  const pat = Math.max(0, 1 - (Date.now() - patAt) / 500);
+  const hop = pat > 0 ? -Math.round(Math.sin(pat * Math.PI) * 3) : 0;
+
+  ctx.save();
+  ctx.translate(box.x + box.w / 2 + sway, box.y + box.h + hop);
+  if (wilt) ctx.rotate(-0.1);
+  ctx.drawImage(img, stage * 16, 0, 16, 16, -box.w / 2, -box.h, box.w, box.h);
+  ctx.restore();
+  if (wilt) {
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = "#8C7A4E";
+    ctx.beginPath(); ctx.ellipse(160, 108, 24, 28, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawWater(t) {
+  const age = Date.now() - waterAt;
+  if (age < 0 || age > 950) return;
+  const p = age / 950;
+  for (let i = 0; i < 8; i++) {
+    const off = (i % 4) * 0.06;
+    const q = Math.max(0, Math.min(1, p - off));
+    if (q <= 0) continue;
+    const x = 146 + (i % 4) * 10 + Math.round(Math.sin(t / 120 + i) * 1);
+    const y = 16 + q * 112;
+    px(x, Math.round(y), 2, 4, "rgba(108,180,230,.9)");
+    if (q > 0.92) px(x - 4, 124, 10, 2, "#6E9BC0");
+  }
+}
+
+function drawHearts(t) {
+  hearts = hearts.filter(h => Date.now() - h.t < 1000);
+  hearts.forEach(h => {
+    const p = (Date.now() - h.t) / 1000;
+    const x = h.x + Math.round(Math.sin(p * 6) * 4);
+    const y = h.y - Math.round(p * 28);
+    ctx.globalAlpha = 1 - p;
+    px(x, y, 2, 2, "#E2695F");
+    px(x + 3, y, 2, 2, "#E2695F");
+    px(x + 1, y + 2, 3, 2, "#E2695F");
+    px(x + 2, y + 4, 1, 1, "#E2695F");
+    ctx.globalAlpha = 1;
+  });
+}
+
+function loop() {
+  drawRoom();
+  drawPot();
+  drawPlant(Date.now());
+  drawWater(Date.now());
+  drawHearts();
+  requestAnimationFrame(loop);
+}
+
+/* ── 状态刷新 ─────────────────────────────────── */
+function refresh() {
+  const n = plant.days.length;
+  const stage = stageIndex(n);
+  document.getElementById("kindName").textContent = KINDS[plant.kind].name;
+  document.getElementById("sDays").textContent = companionDays() + " 天";
+  document.getElementById("sStreak").textContent = streak() + " 天";
+  document.getElementById("sStage").textContent = STAGE_NAMES[stage];
+  document.getElementById("cTomato").textContent = plant.counts.tomato;
+  document.getElementById("cCarrot").textContent = plant.counts.carrot;
+  document.getElementById("cWheat").textContent = plant.counts.wheat;
+  document.querySelectorAll(".album-item").forEach(el => {
+    el.classList.toggle("now", Number(el.dataset.kind) === plant.kind);
+  });
+  const done = todayDone();
+  waterBtn.disabled = done;
+  waterBtn.textContent = done ? "✅ 今天喝饱啦" : "💧 浇水";
+  harvestBtn.disabled = stage < 3;
+  if (stage >= 3) harvestBtn.textContent = "🌾 收获";
+  else harvestBtn.textContent = "🌾 还没成熟";
+  if (!done && gapDays() >= 3) say("呜…好几天没浇水了，叶子有点蔫喵~");
+}
+
+/* ── 交互 ─────────────────────────────────────── */
+waterBtn.onclick = () => {
+  if (todayDone()) return;
+  if (!plant.started) plant.started = dayStr();
+  plant.last = dayStr();
+  if (!plant.days.includes(plant.last)) plant.days.push(plant.last);
+  save();
+  waterAt = Date.now();
+  try { sfxWater.currentTime = 0; sfxWater.play(); } catch (e) {}
+  refresh();
+  const stage = stageIndex(plant.days.length);
+  const kind = KINDS[plant.kind].name;
+  const lines = [
+    `咕嘟咕嘟…${kind}的种子喝饱了，明天就会冒芽喵~`,
+    `冒出小绿芽啦！猫猫凑过来看了好久喵~`,
+    `${kind}又长大了一点点，继续加油喵~`,
+    `${kind}成熟啦！可以收获了喵~`,
+  ];
+  say(lines[stage]);
+};
+
+harvestBtn.onclick = () => {
+  if (stageIndex(plant.days.length) < 3) return;
+  try { sfxPop.currentTime = 0; sfxPop.play(); } catch (e) {}
+  const kind = KINDS[plant.kind];
+  plant.counts[kind.id] += 1;
+  plant.days = [];
+  plant.last = "";
+  save();
+  refresh();
+  say(`收获了一颗${kind.name}！图鉴 +1，再种一盆吧喵~`);
+};
+
+document.getElementById("patBtn").onclick = () => {
+  patAt = Date.now();
+  const box = plantBox();
+  hearts.push({ x: box.x + box.w / 2 - 2 + Math.round(Math.random() * 8), y: 70, t: Date.now() });
+  const lines = [
+    "（叶子害羞地抖了抖）喵~",
+    "叶子蹭了蹭你的手喵~",
+    "它看起来很开心喵~",
+    "猫猫也想来闻闻叶子喵~",
+  ];
+  say(lines[Math.floor(Math.random() * lines.length)]);
+};
+
+document.getElementById("swapBtn").onclick = () => {
+  if (plant.days.length && !confirm("换一盆会丢掉当前这盆的成长进度，确定吗喵？")) return;
+  plant.kind = (plant.kind + 1) % KINDS.length;
+  plant.days = [];
+  plant.last = "";
+  if (!plant.started) plant.started = dayStr();
+  save();
+  refresh();
+  say(`换成了${KINDS[plant.kind].name}，先浇第一杯水喵~`);
+};
+
+document.querySelectorAll(".album-item").forEach(el => {
+  el.onclick = () => {
+    const idx = Number(el.dataset.kind);
+    if (idx === plant.kind) return;
+    if (plant.days.length && !confirm("换一盆会丢掉当前这盆的成长进度，确定吗喵？")) return;
+    plant.kind = idx;
+    plant.days = [];
+    plant.last = "";
+    if (!plant.started) plant.started = dayStr();
+    save();
+    refresh();
+    say(`换成了${KINDS[plant.kind].name}，先浇第一杯水喵~`);
+  };
+});
+
+window.addEventListener("resize", resize);
+
+(function boot() {
+  resize();
+  refresh();
+  if (plant.days.length && gapDays() >= 3) say("呜…好久没浇水了，它有点蔫喵~");
+  else if (plant.days.length) say(`已经陪${KINDS[plant.kind].name} ${companionDays()} 天啦喵~`);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

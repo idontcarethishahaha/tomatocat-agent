@@ -32,7 +32,7 @@ def test_send_failure_does_not_ack_or_mark_delivered(tmp_path):
         mcp.acks.append((name, args))
 
     async def judge(_prompt):
-        return '{"score": 8, "reason": "relevant", "interesting": "yes"}'
+        return '[{"index": 1, "score": 8, "reason": "relevant", "interesting": "yes"}]'
 
     async def send(*_args):
         nonlocal sent
@@ -42,6 +42,8 @@ def test_send_failure_does_not_ack_or_mark_delivered(tmp_path):
     mcp.call_tool = call_tool
     engine = ProactiveEngine(tmp_path, mcp, memory=type("M", (), {"get_context_block": lambda self: ""})(), llm_call_fn=judge, send_fn=send)
     engine._load_sources = lambda: [{"enabled": True, "channel": "content", "server": "feed", "get_tool": "get", "ack_tool": "ack"}]
+    # 本用例只验证内容推送失败时的 ack / 去重语义，关闭无关的主动话题分支
+    engine._last_user_idle_minutes = lambda: 0
     asyncio.run(engine._tick())
     assert sent == 1
     assert mcp.acks == []

@@ -1,17 +1,16 @@
-"""日历窗口：奶油贴纸风的月历，标记有日记的日期。
+"""日历窗口：奶油贴纸风的月历。
 
 视觉参考 animal-island-ui 的动森系设计（圆润轮廓 + 奶油配色 + 手绘小装饰）：
 - 不用 QCalendarWidget 的原生表格，改为自绘日期格，圆角高亮更可控
-- 今天 / 选中用薄荷绿与蜜桃色的圆形色块，有日记的日期画一颗小星星
+- 今天 / 选中用薄荷绿与蜜桃色的圆形色块
 - 点标题栏圆角按钮切月，点日期在底部显示详情
 """
 from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
-from pathlib import Path
 
-from PyQt6.QtCore import Qt, QPoint, QPointF, QPropertyAnimation, QRectF, pyqtSignal
+from PyQt6.QtCore import Qt, QPoint, QPropertyAnimation, QRectF, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
@@ -20,7 +19,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -32,12 +30,9 @@ from cute_ui import (
     INK_SOFT,
     MINT,
     MINT_LINE,
-    MUTED,
     PEACH,
-    PINK,
     TEAL,
     TEAL_DARK,
-    draw_sparkle,
     icon_label,
     ui_font,
 )
@@ -47,7 +42,7 @@ _WEEKDAY_CN = "一二三四五六日"
 
 
 class DayCell(QWidget):
-    """单个日期格：自绘圆角高亮、今天描边、日记圆点。"""
+    """单个日期格：自绘圆角高亮、今天描边。"""
 
     clicked = pyqtSignal(object)  # datetime.date
 
@@ -59,7 +54,6 @@ class DayCell(QWidget):
         self._in_month = True
         self._today = False
         self._selected = False
-        self._has_note = False
         self._hover = False
 
     def set_day(
@@ -69,14 +63,11 @@ class DayCell(QWidget):
         in_month: bool,
         today: bool,
         selected: bool,
-        has_note: bool,
     ) -> None:
         self._date = day
         self._in_month = in_month
         self._today = today
         self._selected = selected
-        self._has_note = has_note
-        self.setToolTip(f"{day.isoformat()} · 有日记" if has_note else "")
         self.update()
 
     def enterEvent(self, event):
@@ -137,122 +128,6 @@ class DayCell(QWidget):
         painter.setPen(color)
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(self._date.day))
 
-        if self._has_note:
-            # 小星星比圆点更可爱，也不会和数字抢位置
-            draw_sparkle(
-                painter,
-                QPointF(rect.center().x(), rect.bottom() - 5.0),
-                8.0,
-                "#FFFFFF" if filled else PINK,
-            )
-
-
-class JournalWindow(QWidget):
-    """某一天的日记阅读窗：只读，Markdown 渲染。"""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowStaysOnTopHint
-        )
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedSize(400, 470)
-        self.setWindowTitle("📖 番茄猫日记")
-
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 12, 12, 12)
-
-        card = CuteCard(self)
-        shadow = QGraphicsDropShadowEffect(card)
-        shadow.setBlurRadius(28)
-        shadow.setOffset(0, 7)
-        shadow.setColor(QColor(120, 90, 60, 80))
-        card.setGraphicsEffect(shadow)
-        outer.addWidget(card)
-
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 14, 18, 14)
-        layout.setSpacing(8)
-
-        header = QHBoxLayout()
-        self._title = QLabel("")
-        self._title.setObjectName("journalTitle")
-        header.addWidget(self._title, stretch=1)
-        close_btn = QPushButton("×")
-        close_btn.setObjectName("journalClose")
-        close_btn.setFixedSize(26, 26)
-        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_btn.setToolTip("关闭日记")
-        close_btn.clicked.connect(self.hide)
-        header.addWidget(close_btn)
-        layout.addLayout(header)
-
-        self._browser = QTextBrowser()
-        self._browser.setObjectName("journalBody")
-        self._browser.setOpenExternalLinks(False)
-        self._browser.setStyleSheet(self._body_style())
-        layout.addWidget(self._browser, stretch=1)
-
-        self.setStyleSheet(self._window_style())
-
-    def _window_style(self) -> str:
-        return f"""
-            QLabel#journalTitle {{
-                background: transparent; color: {INK};
-                font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-                font-size: 15px; font-weight: 700;
-            }}
-            QPushButton#journalClose {{
-                background: #FDFDF5; border: 2px solid {BORDER};
-                border-radius: 13px; color: {INK_SOFT};
-                font-size: 16px; font-weight: 600; padding: 0;
-            }}
-            QPushButton#journalClose:hover {{
-                background: {PEACH}; border-color: {PEACH}; color: #FFFFFF;
-            }}
-        """
-
-    def _body_style(self) -> str:
-        return f"""
-            QTextBrowser#journalBody {{
-                background: #FDFDF5;
-                border: 2px solid {BORDER};
-                border-radius: 14px;
-                padding: 10px 12px;
-                color: {INK_SOFT};
-                font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-                font-size: 13px;
-                line-height: 160%;
-                selection-background-color: {MINT};
-            }}
-        """
-
-    def show_journal(self, day: date, text: str, anchor: QWidget) -> None:
-        weekday = _WEEKDAY_CN[day.weekday()]
-        self._title.setText(f"{day.year}年{day.month}月{day.day}日 · 周{weekday}")
-        self._browser.setMarkdown(text.strip() or "（这天还没有写下什么）")
-        self._browser.verticalScrollBar().setValue(0)
-
-        screen = QApplication.screenAt(anchor.mapToGlobal(QPoint(0, 0)))
-        area = (screen or QApplication.primaryScreen()).availableGeometry()
-        center = anchor.mapToGlobal(anchor.rect().center())
-        x = center.x() - self.width() // 2
-        y = center.y() - self.height() // 2 + 30
-        x = max(area.left() + 8, min(x, area.right() - self.width() - 8))
-        y = max(area.top() + 8, min(y, area.bottom() - self.height() - 8))
-        self.move(x, y)
-        self.show()
-        self.raise_()
-        self.activateWindow()
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self.hide()
-            return
-        super().keyPressEvent(event)
-
 
 class CalendarWindow(QWidget):
     """右键菜单打开的月历浮窗。"""
@@ -262,9 +137,7 @@ class CalendarWindow(QWidget):
         self._workspace = workspace
         self._selected = date.today()
         self._view = self._selected.replace(day=1)
-        self._journal_dates: set[date] = set()
         self._fade: QPropertyAnimation | None = None
-        self._journal: JournalWindow | None = None
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -362,16 +235,6 @@ class CalendarWindow(QWidget):
             f"background: {MINT}; border: 1px solid {MINT_LINE}; border-radius: 9px;"
         )
         footer.addWidget(chat_icon)
-        legend = QLabel("日记")
-        legend.setObjectName("legend")
-        footer.addWidget(legend)
-
-        self._journal_btn = QPushButton("看日记")
-        self._journal_btn.setObjectName("journalBtn")
-        self._journal_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._journal_btn.setToolTip("打开选中日期的日记")
-        self._journal_btn.clicked.connect(self._open_journal)
-        footer.addWidget(self._journal_btn)
         layout.addLayout(footer)
 
         self._refresh()
@@ -412,10 +275,6 @@ class CalendarWindow(QWidget):
                 font-size: 12px;
                 color: {INK_SOFT};
             }}
-            #legend {{
-                font-size: 11px;
-                color: {MUTED};
-            }}
             QPushButton#ghostBtn {{
                 background: #FDFDF5;
                 border: 2px solid {BORDER};
@@ -443,37 +302,9 @@ class CalendarWindow(QWidget):
                 background: #D5F3EE;
                 border-color: {TEAL};
             }}
-            QPushButton#journalBtn {{
-                background: {PEACH};
-                border: 2px solid {PEACH};
-                border-radius: 11px;
-                color: #FFFFFF;
-                font-size: 11px;
-                font-weight: 600;
-                padding: 1px 9px;
-            }}
-            QPushButton#journalBtn:hover {{
-                background: {PINK};
-                border-color: {PINK};
-            }}
         """
 
     # ─── 数据与渲染 ───────────────────────────────────
-
-    def _scan_journal(self) -> set[date]:
-        """扫描 workspace/memory/journal 下以日期命名的日记文件。"""
-        if not self._workspace:
-            return set()
-        journal_dir = Path(self._workspace) / "memory" / "journal"
-        if not journal_dir.is_dir():
-            return set()
-        dates: set[date] = set()
-        for path in journal_dir.glob("*.md"):
-            try:
-                dates.add(date.fromisoformat(path.stem[:10]))
-            except ValueError:
-                continue
-        return dates
 
     def _month_days(self) -> list[date]:
         """6 周 × 7 天，第一格是当月 1 号所在周的周一。"""
@@ -490,7 +321,6 @@ class CalendarWindow(QWidget):
                 in_month=day.month == self._view.month and day.year == self._view.year,
                 today=day == today,
                 selected=day == self._selected,
-                has_note=day in self._journal_dates,
             )
         self._refresh_footer()
 
@@ -499,28 +329,9 @@ class CalendarWindow(QWidget):
         text = f"{sel.year}年{sel.month}月{sel.day}日 · 周{_WEEKDAY_CN[sel.weekday()]}"
         if sel == date.today():
             text += " · 今天"
-        if sel in self._journal_dates:
-            text += " · 有日记"
         self._footer.setText(text)
-        self._journal_btn.setVisible(sel in self._journal_dates)
 
     # ─── 交互 ─────────────────────────────────────────
-
-    def _open_journal(self) -> None:
-        """打开选中日期的日记文件，Markdown 渲染后只读展示。"""
-        path = (
-            Path(self._workspace) / "memory" / "journal"
-            / f"{self._selected.isoformat()}.md"
-        )
-        if not self._workspace or not path.is_file():
-            return
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
-            return
-        if self._journal is None:
-            self._journal = JournalWindow(self)
-        self._journal.show_journal(self._selected, text, self)
 
     def _on_day_clicked(self, day: date) -> None:
         self._selected = day
@@ -560,8 +371,6 @@ class CalendarWindow(QWidget):
         self._fade.start()
 
     def showEvent(self, event):
-        # 每次打开都重新扫描日记，避免新写的日志不出圆点
-        self._journal_dates = self._scan_journal()
         self._refresh()
         super().showEvent(event)
 
@@ -570,8 +379,3 @@ class CalendarWindow(QWidget):
             self.hide()
             return
         super().keyPressEvent(event)
-
-    def hideEvent(self, event):
-        if self._journal is not None:
-            self._journal.hide()
-        super().hideEvent(event)

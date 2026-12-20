@@ -6,14 +6,25 @@ import sys
 
 from PyQt6.QtWidgets import QMenu, QSystemTrayIcon, QLabel
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QPainter, QColor, QIcon, QPixmap, QAction, QCursor
+from PyQt6.QtGui import (
+    QPainter,
+    QColor,
+    QIcon,
+    QPixmap,
+    QAction,
+    QCursor,
+)
 
 from sprites import ANIMATIONS
 from config_mgr import load_config, save_config
+from cute_ui import MENU_STYLE, ThemedDialog
+from tomatocat.affection import AffectionModel, configure as configure_affection
 from tomato_timer import TomatoTimer
 from calendar_window import CalendarWindow
 from memo_window import MemoWindow
 from gomoku_window import GomokuWindow
+from accounting_window import AccountingWindow
+from journal_window import JournalWindow
 
 
 class IdleDetector:
@@ -86,10 +97,16 @@ class PetSystems:
         self._calendar = None
         self._memo = None
         self._gomoku = None
+        self._accounting = None
+        self._journal = None
+        self._fish = None
+        self._omurice = None
+        self._dashboard = None
 
-        # Mood
-        self._mood = self._safe_percentage(self._cfg.get("mood", 70), 70)
-        self._bond = self._safe_percentage(self._cfg.get("bond", 0), 0)
+        # Mood / 好感度：短期心情 + 长期关系值，统一由 AffectionModel 维护
+        self._affection = self._init_affection()
+        self._mood = int(round(self._affection.mood))
+        self._bond = int(round(self._affection.relationship))
         self._last_save_time = 0
 
         # Idle sleep
@@ -102,6 +119,24 @@ class PetSystems:
         self._setup_tray()
         self._setup_menu()
         self._setup_timers()
+        QTimer.singleShot(4000, self._check_monthly_report)
+        # 提前把鱼缸窗口建好并加载页面，避免首次点开时黑屏等 WebEngine 初始化
+        QTimer.singleShot(6000, self._prewarm_fish)
+
+    def _init_affection(self) -> AffectionModel:
+        """加载好感度状态；首次启用时从旧的 bond / mood 字段迁移。"""
+        from pathlib import Path
+
+        base = Path(self.workspace) if self.workspace else Path(__file__).parent
+        model = AffectionModel.open(base / "affection.json")
+        if not model.loaded_existing:
+            model.seed(
+                relationship=self._safe_percentage(self._cfg.get("bond", 0), 0),
+                mood=self._safe_percentage(self._cfg.get("mood", 70), 70),
+            )
+        # 让记忆检索等模块读到同一份状态
+        configure_affection(model.path)
+        return model
 
     # ─── timers ─────────────────────────────────────────
 
@@ -120,6 +155,11 @@ class PetSystems:
         self._behave_timer = QTimer(self.pet)
         self._behave_timer.timeout.connect(self._random_behavior)
         self._behave_timer.start(random.randint(5000, 12000))
+
+        # 月度账单：启动时补检查一次，之后每 6 小时检查，跨月长开也能补生成
+        self._report_timer = QTimer(self.pet)
+        self._report_timer.timeout.connect(self._check_monthly_report)
+        self._report_timer.start(6 * 3600 * 1000)
 
     # ─── tray ───────────────────────────────────────────
 
@@ -163,6 +203,7 @@ class PetSystems:
         self._tray.setToolTip(" 🍅🐱 番茄猫")
 
         m = QMenu()
+        m.setStyleSheet(MENU_STYLE)
         m.addAction("显示/隐藏").triggered.connect(self._toggle_visible)
         m.addAction("聊天").triggered.connect(self.pet._open_chat)
         m.addAction("重置位置").triggered.connect(self.reset_position)
@@ -187,14 +228,7 @@ class PetSystems:
 
     def _setup_menu(self):
         self._menu = QMenu(self.pet)
-        self._menu.setStyleSheet("""
-            QMenu { background: #FFFFFF; color: #333333;
-                    border: 1px solid #FFB6C1; border-radius: 10px;
-                    padding: 6px; }
-            QMenu::item { padding: 8px 28px; border-radius: 6px; }
-            QMenu::item:selected { background: #FFB6C1; color: #FFFFFF; }
-            QMenu::separator { height: 1px; background: #FFE4E9; margin: 4px 8px; }
-        """)
+        self._menu.setStyleSheet(MENU_STYLE)
 
         # -- Primary actions --
         self._menu.addAction("💬 聊天").triggered.connect(self.pet._open_chat)
@@ -202,7 +236,12 @@ class PetSystems:
         self._menu.addAction("🍅 番茄钟").triggered.connect(self._open_tomato_timer)
         self._menu.addAction("📅 日历").triggered.connect(self._open_calendar)
         self._menu.addAction("📝 备忘录").triggered.connect(self._open_memo)
+        self._menu.addAction("📒 记账").triggered.connect(self._open_accounting)
+        self._menu.addAction("📔 手账").triggered.connect(self._open_journal)
         self._menu.addAction("♟️ 下五子棋").triggered.connect(self._open_gomoku)
+        self._menu.addAction("🐟 养鱼").triggered.connect(self._open_fish)
+        self._menu.addAction("🍳 蛋包饭工坊").triggered.connect(self._open_omurice)
+        self._menu.addAction("📊 数据看板").triggered.connect(self._open_dashboard)
         self._menu.addAction("🧠 整理记忆").triggered.connect(self._organize_memory)
         self._menu.addSeparator()
 
@@ -255,7 +294,9 @@ class PetSystems:
         mood_label = "😊" if self._mood >= 70 else ("😐" if self._mood >= 40 else "😿")
         self._mood_action = self._menu.addAction(f"心情 {mood_label} {self._mood}%")
         self._mood_action.setEnabled(False)
-        self._bond_action = self._menu.addAction(f"亲密度 {self._bond}%")
+        self._bond_action = self._menu.addAction(
+            f"亲密度 {self._bond}% · {self._affection.stage}"
+        )
         self._bond_action.setEnabled(False)
 
         # -- About & Quit --
@@ -286,16 +327,15 @@ class PetSystems:
                 self._behave_timer.start()
 
     def _show_about(self):
-        from PyQt6.QtWidgets import QMessageBox
-        QMessageBox.about(
-            self.pet,
-            "关于 🍅🐱 番茄猫",
-            "🍅🐱 番茄猫 v1.0\n\n"
+        dialog = ThemedDialog(self.pet, "关于 🍅🐱 番茄猫", icon="Property-Chat")
+        dialog.add_text(
             "一只住在你桌面上的像素小猫咪。\n"
-            "PyQt6 + AI 驱动。\n\n"
+            "PyQt6 + AI 驱动，会记事、会记账、也会陪你下棋。\n\n"
             "GitHub: https://github.com/idontcarethishahaha/tomatocat-agent\n"
             "License: MIT"
         )
+        dialog.add_buttons("知道啦", "")
+        dialog.exec()
 
     @property
     def menu(self):
@@ -331,7 +371,7 @@ class PetSystems:
     def _wake_up(self):
         self._is_sleeping = False
         self.pet.set_animation("happy", 1500)
-        self._mood = min(100, self._mood + 5)
+        self.boost_mood(5)
         hour = time.localtime().tm_hour
         if 6 <= hour < 12:
             self._show_bubble("早上好喵~")
@@ -371,6 +411,139 @@ class PetSystems:
             self._gomoku.finished.connect(self._on_gomoku_finished)
         self._gomoku.show_at(QCursor.pos())
 
+    def _prewarm_fish(self):
+        """后台预热鱼缸窗口（隐藏不显示），首次点开即可直接出画面。"""
+        if self._fish is not None:
+            return
+        try:
+            from fish_window import FishWindow
+        except ImportError:
+            return
+        self._fish = FishWindow()
+        self._fish.prewarm()
+
+    def _open_fish(self):
+        """在桌面端内嵌窗口里打开养鱼小游戏，不跳浏览器。"""
+        try:
+            from fish_window import FishWindow
+        except ImportError:
+            self._show_bubble("内嵌鱼缸需要先安装 PyQt6-WebEngine 喵~")
+            return
+        if self._fish is None:
+            self._fish = FishWindow()
+        self._fish.show_at(QCursor.pos())
+
+    def _open_omurice(self):
+        """在桌面端内嵌窗口里打开蛋包饭工坊，不跳浏览器。"""
+        try:
+            from omurice_window import OmuriceWindow
+        except ImportError:
+            self._show_bubble("内嵌蛋包饭工坊需要先安装 PyQt6-WebEngine 喵~")
+            return
+        if self._omurice is None:
+            self._omurice = OmuriceWindow()
+        self._omurice.show_at(QCursor.pos())
+
+    def _open_dashboard(self):
+        """在桌面端内嵌窗口里打开数据看板。"""
+        from dashboard_window import DashboardWindow
+
+        if self._dashboard is None:
+            self._dashboard = DashboardWindow(
+                workspace=self.workspace or "",
+                affection=self._affection,
+            )
+        self._dashboard.show_at(QCursor.pos())
+
+    def _open_accounting(self):
+        if self._accounting is None:
+            self._accounting = AccountingWindow(
+                workspace=self.workspace,
+                on_record=self._on_accounting_record,
+            )
+        self._accounting.show_at(QCursor.pos())
+
+    def _on_accounting_record(self, record: dict):
+        """每天第一次记账加 1 点亲密度；后续只提示不加分。"""
+        import time
+
+        today = time.strftime("%Y-%m-%d")
+        state = self._cfg.setdefault("accounting", {})
+        if state.get("date") == today:
+            return
+        state["date"] = today
+        self._save_state()
+
+        delta = self.boost_bond(1)
+        if delta is None:
+            return
+        if delta.capped:
+            self._show_bubble("记好啦喵！今天亲密度已经攒满，明天继续~")
+            return
+        self._show_bubble(f"记好啦喵！今天也好好理财，亲密度 +{delta.gain:g} (≧∇≦)ﾉ")
+
+    def _open_journal(self):
+        """桌面版手账：贴纸、涂鸦、印章、背景纸等完整功能。"""
+        if self._journal is None:
+            self._journal = JournalWindow(workspace=self.workspace)
+        self._journal.show_at(QCursor.pos())
+
+    # ─── body interaction ───────────────────────────────
+
+    _PET_LINES = {
+        "head": (
+            "摸头好舒服喵~ (=^･ω･^=)",
+            "呼噜呼噜…再摸一下嘛喵~",
+            "头被摸到啦，今天也要加油喵！",
+        ),
+        "body": (
+            "顺毛好舒服喵~ (｡•ᴗ-｡)",
+            "肚子暖暖的喵~",
+            "被撸到了，开心 (≧∇≦)ﾉ",
+        ),
+        "tail": (
+            "尾巴不能乱碰啦！(〃ω〃)",
+            "喵！吓我一跳…",
+            "尾巴是敏感部位喵~",
+        ),
+    }
+
+    def on_pet_clicked(self, region: str) -> None:
+        """单击身体不同部位：只有表情和气泡，不改关系值。"""
+        if self._is_sleeping:
+            self._wake_up()
+            return
+        lines = self._PET_LINES.get(region) or self._PET_LINES["body"]
+        anim = "idle_sad" if region == "tail" else "idle_happy"
+        self.pet.set_animation(anim, 1200)
+        self._show_bubble(random.choice(lines))
+
+    def on_pet_double_click(self) -> None:
+        """双击摸头：更长的开心动画 + 专属台词。"""
+        if self._is_sleeping:
+            self._wake_up()
+            return
+        self.pet.set_animation("happy", 2000)
+        self._show_bubble(
+            random.choice(("呼噜呼噜~ 最喜欢被摸头了喵", "摸摸头，烦恼都跑掉喵~"))
+        )
+
+    def _check_monthly_report(self):
+        """启动后检查上月账单，有流水但没生成过报告时补一份并播报。"""
+        if not self.workspace:
+            return
+        try:
+            from pathlib import Path
+
+            from tomatocat.accounting import AccountingStore
+
+            pending = AccountingStore(Path(self.workspace) / "accounting").pending_report()
+        except Exception:
+            return
+        if pending:
+            year, month, _text = pending
+            self._show_bubble(f"{year} 年 {month} 月的账单出来啦，右键「📒 记账」看看吧喵~")
+
     def _on_gomoku_finished(self, result: str):
         """下完一局加亲密度：完成 +1，赢 +3，平 +2；每天前 3 局才计分。"""
         import time
@@ -389,13 +562,18 @@ class PetSystems:
             return
 
         gain = 1 + {"win": 3, "draw": 2}.get(str(result), 0)
-        self.boost_bond(gain)
+        delta = self.boost_bond(gain)
+        if delta is not None and delta.capped:
+            # 触发每日上限：仍陪伴了，但没有额外加分
+            self._show_bubble("今天已经攒够亲密度啦，剩下的陪伴明天继续喵~")
+            return
+        actual = delta.gain if delta is not None else 0
         messages = {
-            "win": f"你赢啦！猫猫也有认真下哦~ 亲密度 +{gain} (=｀ω´=)",
-            "lose": f"猫猫赢啦！(=^･ω･^=) 亲密度 +{gain}",
-            "draw": f"平局，我们势均力敌喵~ 亲密度 +{gain}",
+            "win": f"你赢啦！猫猫也有认真下哦~ 亲密度 +{actual:g} (=｀ω´=)",
+            "lose": f"猫猫赢啦！(=^･ω･^=) 亲密度 +{actual:g}",
+            "draw": f"平局，我们势均力敌喵~ 亲密度 +{actual:g}",
         }
-        self._show_bubble(messages.get(str(result), f"谢谢陪我玩喵~ 亲密度 +{gain}"))
+        self._show_bubble(messages.get(str(result), f"谢谢陪我玩喵~ 亲密度 +{actual:g}"))
 
     def _organize_memory(self):
         """手动触发一次记忆整固（dream），结果通过信号回到主线程气泡。"""
@@ -447,13 +625,17 @@ class PetSystems:
         return self._mood
 
     def boost_mood(self, amount):
-        self._mood = min(100, self._mood + amount)
+        self._mood = int(round(self._affection.apply_mood(amount)))
         self._refresh_mood_display()
         self._save_state_debounced()
 
     @property
     def bond(self):
         return self._bond
+
+    @property
+    def stage(self):
+        return self._affection.stage
 
     @staticmethod
     def _safe_percentage(value, default=0):
@@ -463,19 +645,31 @@ class PetSystems:
             return default
 
     def boost_bond(self, amount=1):
+        """由事件驱动的亲密度增长（收益递减 + 每日上限）。
+
+        返回本次结算结果 AffectionDelta；无效输入返回 None。
+        """
         try:
-            increment = max(0, int(amount))
+            base = max(0, int(amount))
         except (TypeError, ValueError):
-            increment = 0
-        self._bond = min(100, self._bond + increment)
+            base = 0
+        if base <= 0:
+            return None
+        delta = self._affection.apply_event(base)
+        self._bond = int(round(delta.relationship))
+        self._mood = int(round(delta.mood))
+        self._refresh_mood_display()
         if hasattr(self, "_bond_action"):
-            self._bond_action.setText(f"亲密度 {self._bond}%")
+            self._bond_action.setText(f"亲密度 {self._bond}% · {delta.stage}")
         # Bond changes are infrequent and meaningful, so persist immediately.
         self._save_state()
+        return delta
 
     def _decay_mood(self):
-        if not self._is_sleeping:
-            self._mood = max(0, self._mood - 1)
+        # 心情走短周期衰减，关系值走长周期衰减，都由模型统一计算
+        self._affection.decay()
+        self._mood = int(round(self._affection.mood))
+        self._bond = int(round(self._affection.relationship))
         self._refresh_mood_display()
         self._save_state_debounced()
 
@@ -490,8 +684,10 @@ class PetSystems:
 
     def _save_state(self):
         self._cfg["window_pos"] = [self.pet.x(), self.pet.y()]
+        # 保留旧字段，兼容其他读取 bond / mood 的模块
         self._cfg["mood"] = self._mood
         self._cfg["bond"] = self._bond
+        self._affection.save()
         save_config(self._cfg)
 
     def restore_position(self):

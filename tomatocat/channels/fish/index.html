@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>我的鱼缸</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #04131f;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #tank { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+  /* 鱼用 DOM 图片渲染，GIF 才能原生播放动画 */
+  #fishLayer {
+    position: fixed; inset: 0; overflow: hidden;
+    pointer-events: none; z-index: 1;
+  }
+  #fishLayer img {
+    position: absolute; left: 0; top: 0;
+    transform-origin: 50% 50%;
+    will-change: transform;
+    -webkit-user-drag: none;
+  }
+
+  /* 水下焦散叠加层（water-caustics, MIT） */
+  #causticsLayer {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    opacity: 0; transition: opacity .6s;
+  }
+  #causticsLayer.show { opacity: 1; }
+
+  .hud {
+    position: fixed; left: 16px; top: 16px; z-index: 5;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    max-width: calc(100vw - 32px);
+    font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .btn {
+    appearance: none; cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, .22);
+    background: rgba(255, 255, 255, .1);
+    color: #eaf6ff; padding: 9px 16px; border-radius: 999px;
+    backdrop-filter: blur(8px);
+    transition: background .15s;
+  }
+  .btn:hover { background: rgba(255, 255, 255, .18); }
+  .hint { color: rgba(234, 246, 255, .55); user-select: none; }
+
+  /* ---------- 画板 ---------- */
+  .board-mask {
+    position: fixed; inset: 0; display: none; place-items: center;
+    padding: 16px; z-index: 30;
+    background: rgba(2, 10, 18, .72);
+    backdrop-filter: blur(4px);
+  }
+  .board-mask.show { display: grid; }
+  .board-panel {
+    width: min(1000px, 100%); max-height: 100%; overflow: auto;
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 14px; border-radius: 18px;
+    background: #101b26;
+    border: 1px solid rgba(255, 255, 255, .1);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+    font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: #eaf6ff;
+  }
+  .board-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .board-head strong { font-size: 15px; }
+  .board-head span { color: rgba(234, 246, 255, .45); font-size: 12px; }
+  #board {
+    display: block; width: auto; height: auto; margin: 0 auto;
+    max-width: 100%; max-height: min(62vh, 700px);
+    border-radius: 12px; cursor: crosshair; touch-action: none;
+    background: repeating-conic-gradient(#22303d 0% 25%, #1a2530 0% 50%) 50% / 22px 22px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
+  }
+  .board-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .board-bar .spacer { flex: 1; }
+  .chip {
+    appearance: none; cursor: pointer; padding: 7px 14px;
+    border-radius: 999px; font: inherit;
+    border: 1px solid rgba(255, 255, 255, .14);
+    background: rgba(255, 255, 255, .06); color: #dfeefb;
+  }
+  .chip:hover { background: rgba(255, 255, 255, .12); }
+  .chip.active { background: #2e7fd4; border-color: #2e7fd4; color: #fff; }
+  .chip.primary { background: #2e9e6b; border-color: #2e9e6b; color: #fff; }
+  .chip.primary:hover { background: #35b579; }
+  .swatch {
+    width: 24px; height: 24px; padding: 0; border-radius: 50%;
+    cursor: pointer; border: 2px solid rgba(255, 255, 255, .2);
+  }
+  .swatch.active { border-color: #fff; transform: scale(1.12); }
+  .wheel-btn {
+    width: 30px; height: 30px; padding: 0; border-radius: 50%;
+    cursor: pointer; border: 2px solid rgba(255, 255, 255, .25);
+    display: grid; place-items: center;
+    background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  }
+  .wheel-btn:hover { border-color: rgba(255, 255, 255, .5); }
+  .wheel-btn span {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: #ff9f43; border: 1.5px solid rgba(0, 0, 0, .35);
+  }
+
+  /* ---------- 色环 ---------- */
+  .wheel-pop {
+    position: fixed; display: none; z-index: 35;
+    padding: 10px; border-radius: 14px;
+    background: #16232f;
+    border: 1px solid rgba(255, 255, 255, .12);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+  }
+  .wheel-pop.show { display: block; }
+  #wheel { display: block; cursor: crosshair; touch-action: none; }
+  .wheel-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .wheel-preview {
+    width: 22px; height: 22px; border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, .25);
+  }
+  .wheel-hex { font: 12px/1 Consolas, monospace; color: rgba(234, 246, 255, .7); }
+  #boardSize { width: 110px; }
+  .size-label { width: 22px; text-align: center; color: rgba(234, 246, 255, .6); }
+
+  .empty {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding: 0 24px; pointer-events: none; user-select: none;
+    text-align: center; color: rgba(234, 246, 255, .4);
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .empty.hide { display: none; }
+
+  /* ---------- 右键菜单 ---------- */
+  .ctx-menu {
+    position: fixed; display: none; z-index: 40;
+    padding: 4px; border-radius: 10px;
+    background: #1a2733;
+    border: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  }
+  .ctx-menu.show { display: block; }
+  .ctx-menu button {
+    display: block; width: 100%; white-space: nowrap;
+    appearance: none; border: none; background: none;
+    color: #ff8a8a; font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    text-align: left; padding: 8px 14px; border-radius: 7px; cursor: pointer;
+  }
+  .ctx-menu button:hover { background: rgba(217, 83, 79, .18); }
+
+  .drop {
+    position: fixed; inset: 0; display: none; place-items: center; z-index: 20;
+    background: rgba(4, 19, 31, .72);
+    border: 2px dashed rgba(234, 246, 255, .4);
+    color: #eaf6ff; font: 20px/1.5 "Microsoft YaHei", sans-serif;
+  }
+  .drop.show { display: grid; }
+
+  @media (max-width: 640px) { .hint { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="tank"></canvas>
+<div id="causticsLayer"></div>
+<div id="fishLayer"></div>
+
+<div class="hud">
+  <button class="btn" id="drawFish">画鱼</button>
+  <button class="btn" id="drawDecor">画装饰</button>
+  <button class="btn" id="upload">上传鱼图</button>
+  <button class="btn" id="exportSave">导出存档</button>
+  <button class="btn" id="importSave">导入存档</button>
+  <button class="btn" id="bgBtn">背景：深海</button>
+  <span class="hint">拖进来或 Ctrl+V 粘贴也行（建议透明底、侧面朝右）</span>
+</div>
+
+<div class="drop" id="drop">松手，把鱼放进鱼缸</div>
+<div class="empty" id="empty">鱼缸还是空的，点左上角「画鱼」或「画装饰」</div>
+<div class="ctx-menu" id="ctxMenu">
+  <button type="button" id="ctxDelete">删除这条鱼</button>
+</div>
+
+<div class="wheel-pop" id="wheelPop">
+  <canvas id="wheel" width="200" height="200"></canvas>
+  <div class="wheel-foot">
+    <span class="wheel-preview" id="wheelPreview"></span>
+    <span class="wheel-hex" id="wheelHex">#ff9f43</span>
+  </div>
+</div>
+
+<input type="file" id="picker" accept="image/*" multiple hidden />
+<input type="file" id="importFile" accept="application/json,.json" hidden />
+
+<div class="board-mask" id="boardMask">
+  <div class="board-panel">
+    <div class="board-head">
+      <strong id="boardTitle">画一条鱼</strong>
+      <span id="boardTip">鱼头朝右画，背景留空，画完会自动裁掉空白</span>
+    </div>
+    <canvas id="board" width="1000" height="700"></canvas>
+    <div class="board-bar">
+      <button class="chip active" data-tool="brush">画笔</button>
+      <button class="chip" data-tool="eraser">橡皮</button>
+      <button class="swatch active" data-color="#ff9f43" style="background:#ff9f43" title="橙"></button>
+      <button class="swatch" data-color="#ffd166" style="background:#ffd166" title="黄"></button>
+      <button class="swatch" data-color="#f06292" style="background:#f06292" title="粉"></button>
+      <button class="swatch" data-color="#c77dff" style="background:#c77dff" title="紫"></button>
+      <button class="swatch" data-color="#4fc3f7" style="background:#4fc3f7" title="蓝"></button>
+      <button class="swatch" data-color="#4ddbb1" style="background:#4ddbb1" title="青"></button>
+      <button class="swatch" data-color="#f4f4f4" style="background:#f4f4f4" title="白"></button>
+      <button class="swatch" data-color="#1a1a1a" style="background:#1a1a1a" title="黑"></button>
+      <button class="wheel-btn" id="colorWheelBtn" title="色环"><span id="wheelDot"></span></button>
+      <input type="range" id="boardSize" min="2" max="48" value="10" />
+      <span class="size-label" id="sizeLabel">10</span>
+      <button class="chip" id="boardUndo">撤销</button>
+      <button class="chip" id="boardClear">清空</button>
+      <span class="spacer"></span>
+      <button class="chip primary" id="boardDone">放进鱼缸</button>
+      <button class="chip" id="boardCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/water-caustics.iife.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('tank');
+  const ctx = canvas.getContext('2d');
+  const fishLayer = document.getElementById('fishLayer');
+  const picker = document.getElementById('picker');
+  const dropZone = document.getElementById('drop');
+  const uploadBtn = document.getElementById('upload');
+  const drawFishBtn = document.getElementById('drawFish');
+  const drawDecorBtn = document.getElementById('drawDecor');
+  const emptyHint = document.getElementById('empty');
+
+  let W = 0;
+  let H = 0;
+  const fishList = [];
+  const decors = [];
+  const bubbles = [];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------------- 画布尺寸 ---------------- */
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+
+    for (const f of fishList) f.clamp();
+    initBubbles();
+    buildScenery();
+  }
+
+  /* ---------------- 气泡背景 ---------------- */
+
+  function makeBubble(anywhere) {
+    return {
+      x: rand(0, W),
+      y: anywhere ? rand(0, H) : H + rand(0, 40),
+      r: rand(1.2, 4.2),
+      vy: rand(12, 34),
+      sway: rand(0.6, 1.8),
+      phase: rand(0, Math.PI * 2),
+    };
+  }
+
+  function initBubbles() {
+    bubbles.length = 0;
+    const count = Math.round((W * H) / 90000);
+    for (let i = 0; i < count; i++) bubbles.push(makeBubble(true));
+  }
+
+  function updateBubbles(dt, t) {
+    for (const b of bubbles) {
+      b.y -= b.vy * dt;
+      b.x += Math.sin(t * b.sway + b.phase) * 10 * dt;
+      if (b.y < -10) Object.assign(b, makeBubble(false));
+    }
+  }
+
+  function drawBubbles() {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(200, 240, 255, .45)';
+    ctx.fillStyle = 'rgba(200, 240, 255, .10)';
+    for (const b of bubbles) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* ---------------- 背景 ---------------- */
+
+  const BG_THEMES = [
+    {
+      key: 'deep',
+      name: '深海',
+      imgSrc: 'assets/bg-deep.jpg',
+      zoom: 1.18,
+      sky: ['#2b93b5', '#12617f', '#0a3a52', '#04141f'],
+      surface: 'rgba(200,250,255,.28)',
+      surfaceLine: 'rgba(210,255,255,.16)',
+      ray: 'rgba(200,250,255,.12)',
+      rayMid: 'rgba(200,250,255,.045)',
+      caustic: 'rgba(190,255,255,.075)',
+      sand: '#4a5f4b',
+      sandDark: '#1d2f27',
+      pebble: ['#697d66', '#7b8c72', '#54685a'],
+      rock: '#123040',
+      weed: '#2f6b57',
+      snow: 'rgba(205,240,255,.55)',
+      vignette: 0.45,
+    },
+    {
+      key: 'cartoon',
+      name: '浅海',
+      imgSrc: 'assets/bg-shallow2.jpg',
+      zoom: 1.18,
+      sky: ['#9beef7', '#5fd0e4', '#2fa3c2', '#177089'],
+      surface: 'rgba(255,255,255,.42)',
+      surfaceLine: 'rgba(255,255,255,.32)',
+      ray: 'rgba(255,255,255,.16)',
+      rayMid: 'rgba(255,255,255,.06)',
+      caustic: 'rgba(255,255,255,.10)',
+      sand: '#e9d6a4',
+      sandDark: '#c9ae74',
+      pebble: ['#d9c48f', '#c2ab78', '#efdfb4'],
+      rock: '#2e7d92',
+      weed: '#3fae7a',
+      snow: 'rgba(255,255,255,.5)',
+      // 浅海底图偏亮，压一层深青，保证鱼和装饰看得清
+      shade: 'rgba(4,38,54,.18)',
+      vignette: 0.3,
+    },
+    {
+      key: 'night',
+      name: '夜海',
+      imgSrc: 'assets/bg-night.jpg',
+      zoom: 1.18,
+      sky: ['#22336b', '#141c42', '#090f24', '#03050c'],
+      surface: 'rgba(120,180,255,.12)',
+      surfaceLine: 'rgba(140,200,255,.10)',
+      ray: 'rgba(120,180,255,.07)',
+      rayMid: 'rgba(120,180,255,.03)',
+      caustic: 'rgba(110,200,255,.045)',
+      sand: '#1c2b38',
+      sandDark: '#0a131b',
+      pebble: ['#22303c', '#2b3a48', '#18242e'],
+      rock: '#060d15',
+      weed: '#123b40',
+      snow: 'rgba(150,240,255,.7)',
+      vignette: 0.62,
+    },
+    // 开源素材：bg-reef.jpg 来自 Openverse（CC0 公共领域），水族箱实拍
+    {
+      key: 'reef',
+      name: '礁石',
+      imgSrc: 'assets/bg-reef.jpg',
+      caustics: true,
+      sky: ['#2b93b5', '#12617f', '#0a3a52', '#04141f'],
+      surface: 'rgba(200,250,255,.28)',
+      surfaceLine: 'rgba(210,255,255,.16)',
+      ray: 'rgba(200,250,255,.12)',
+      rayMid: 'rgba(200,250,255,.045)',
+      caustic: 'rgba(190,255,255,.075)',
+      sand: '#4a5f4b',
+      sandDark: '#1d2f27',
+      pebble: ['#697d66', '#7b8c72', '#54685a'],
+      rock: '#123040',
+      weed: '#2f6b57',
+      snow: 'rgba(205,240,255,.55)',
+      vignette: 0.4,
+    },
+    {
+      key: 'minimal',
+      name: '最初',
+      early: true,
+      // 最早那版：渐变海水 + 光柱 + 沙地 + 摇摆水草 + 上升气泡
+      sky: ['#2587a8', '#136380', '#093a50', '#031520'],
+      surface: 'rgba(200,250,255,.28)',
+      surfaceLine: 'rgba(210,255,255,.16)',
+      ray: 'rgba(200,250,255,.12)',
+      rayMid: 'rgba(200,250,255,.045)',
+      caustic: 'rgba(190,255,255,.075)',
+      sand: '#4a5f4b',
+      sandDark: '#1d2f27',
+      pebble: ['#697d66', '#7b8c72', '#54685a'],
+      rock: '#123040',
+      weed: '#3f9d72',
+      snow: 'rgba(205,240,255,.55)',
+      vignette: 0.3,
+    },
+  ];
+
+  // 底图加载完成后优先用图片，加载不到就退回程序化背景
+  const bgImages = BG_THEMES.map((th) => {
+    if (!th.imgSrc) return null;
+    const im = new Image();
+    im.src = th.imgSrc;
+    return im;
+  });
+
+  // 开源库 water-caustics（MIT）：动态水下光纹，叠在背景之上
+  const causticsLayer = document.getElementById('causticsLayer');
+  try {
+    if (window.WaterCaustics) {
+      window.WaterCaustics.mountWaterCaustics(causticsLayer, {
+        intensity: 1.0,
+        speed: 1.0,
+        scale: 1.0,
+        color: '#eaffff',
+        tint: '#2f7d88',
+        tintStrength: 0.05,
+      });
+    }
+  } catch (err) {
+    console.warn('焦散叠加不可用：', err);
+  }
+
+  const bgBtn = document.getElementById('bgBtn');
+  let bgIndex = 0;
+  let scenery = null;
+
+  // 固定种子的伪随机，保证换背景/缩放后石头水草位置不乱跳
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildScenery() {
+    if (!W || !H) return;
+    const r = mulberry32(1337 + bgIndex * 101);
+    const th = BG_THEMES[bgIndex];
+    const base = H * 0.86;
+
+    const dunes = [];
+    for (let i = 0; i <= 6; i++) {
+      dunes.push({ x: W * (i / 6), y: base + (r() - 0.5) * H * 0.05 });
+    }
+
+    const pebbles = [];
+    for (let i = 0; i < 26; i++) {
+      pebbles.push({
+        x: r() * W,
+        y: base + H * 0.04 + r() * H * 0.09,
+        rx: 3 + r() * 9,
+        ry: 2 + r() * 5,
+        c: th.pebble[i % th.pebble.length],
+        a: 0.45 + r() * 0.4,
+      });
+    }
+
+    const rocks = [];
+    for (let i = 0; i < 4; i++) {
+      rocks.push({
+        x: W * (0.1 + i * 0.27) + (r() - 0.5) * W * 0.08,
+        y: base + H * 0.03,
+        w: W * (0.06 + r() * 0.07),
+        h: H * (0.06 + r() * 0.06),
+      });
+    }
+
+    const weed = [];
+    for (let i = 0; i < 9; i++) {
+      weed.push({
+        x: r() * W,
+        base: base + H * (0.02 + r() * 0.06),
+        h: H * (0.1 + r() * 0.16),
+        w: 6 + r() * 8,
+        phase: r() * Math.PI * 2,
+        sway: 0.5 + r() * 0.9,
+      });
+    }
+
+    const snow = [];
+    for (let i = 0; i < 60; i++) {
+      snow.push({
+        x: r() * W,
+        y: r() * H,
+        r: 0.6 + r() * 1.6,
+        vy: 4 + r() * 12,
+        ph: r() * Math.PI * 2,
+        a: 0.2 + r() * 0.5,
+      });
+    }
+
+    scenery = { base, dunes, pebbles, rocks, weed, snow };
+  }
+
+  function applyTheme() {
+    bgBtn.textContent = '背景：' + BG_THEMES[bgIndex].name;
+    causticsLayer.classList.toggle('show', !!BG_THEMES[bgIndex].caustics);
+    buildScenery();
+  }
+
+  bgBtn.addEventListener('click', () => {
+    bgIndex = (bgIndex + 1) % BG_THEMES.length;
+    applyTheme();
+    scheduleSave();
+  });
+
+  function drawBackground(t) {
+    const th = BG_THEMES[bgIndex];
+    if (!scenery) buildScenery();
+
+    if (th.early) {
+      drawEarlyScene(t, th);
+      return;
+    }
+
+    // 有底图就用底图：AI 图会放大并偏裁右下，盖掉生成图的水印
+    const img = bgImages[bgIndex];
+    if (img && img.complete && img.naturalWidth) {
+      const zoom = th.zoom || 1;
+      const hBias = th.zoom ? 0.2 : 0.5;
+      const vBias = th.zoom ? 0.25 : 0.5;
+      const s = Math.max(W / img.naturalWidth, H / img.naturalHeight) * zoom;
+      const dw = img.naturalWidth * s;
+      const dh = img.naturalHeight * s;
+      ctx.drawImage(img, -(dw - W) * hBias, -(dh - H) * vBias, dw, dh);
+      // 太亮的底图压一层暗色，避免鱼看不清
+      if (th.shade) {
+        ctx.fillStyle = th.shade;
+        ctx.fillRect(0, 0, W, H);
+      }
+      drawMarineSnow(t, th);
+      drawVignette(th);
+      return;
+    }
+
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, th.sky[0]);
+    g.addColorStop(0.38, th.sky[1]);
+    g.addColorStop(0.72, th.sky[2]);
+    g.addColorStop(1, th.sky[3]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    drawSurfaceLight(t, th);
+    drawGodRays(t, th);
+    drawRocks(th);
+    drawSand(th);
+    drawCaustics(t, th);
+    drawSeaweed(t, th);
+    drawMarineSnow(t, th);
+    drawVignette(th);
+  }
+
+  // 最初那版：干净的渐变海水 + 光柱，不带水面波纹、沙地和水草
+  function drawEarlyScene(t, th) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, th.sky[0]);
+    g.addColorStop(0.42, th.sky[1]);
+    g.addColorStop(0.78, th.sky[2]);
+    g.addColorStop(1, th.sky[3]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    drawGodRays(t, th);
+    drawVignette(th);
+  }
+
+  function drawSurfaceLight(t, th) {
+    const band = ctx.createLinearGradient(0, 0, 0, H * 0.3);
+    band.addColorStop(0, th.surface);
+    band.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(0, 0, W, H * 0.3);
+
+    // 水面横向波光
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = th.surfaceLine;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const y0 = H * 0.02 + i * 9;
+      ctx.beginPath();
+      for (let x = -10; x <= W + 10; x += 16) {
+        const y = y0 + Math.sin(x * 0.012 + t * 0.8 + i * 1.6) * 5 + Math.sin(x * 0.031 - t * 0.5) * 2.5;
+        if (x === -10) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawGodRays(t, th) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 5; i++) {
+      const cx = W * (0.08 + i * 0.21) + Math.sin(t * 0.22 + i * 1.4) * W * 0.03;
+      const wTop = W * 0.035;
+      const lg = ctx.createLinearGradient(cx, 0, cx + W * 0.1, H);
+      lg.addColorStop(0, th.ray);
+      lg.addColorStop(0.6, th.rayMid);
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(cx, 0);
+      ctx.lineTo(cx + wTop, 0);
+      ctx.lineTo(cx + W * 0.16, H);
+      ctx.lineTo(cx + W * 0.09, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawRocks(th) {
+    ctx.save();
+    ctx.fillStyle = th.rock;
+    for (const r of scenery.rocks) {
+      ctx.beginPath();
+      ctx.moveTo(r.x - r.w, r.y);
+      ctx.quadraticCurveTo(r.x - r.w * 0.9, r.y - r.h * 0.85, r.x - r.w * 0.25, r.y - r.h);
+      ctx.quadraticCurveTo(r.x + r.w * 0.2, r.y - r.h * 1.15, r.x + r.w * 0.55, r.y - r.h * 0.7);
+      ctx.quadraticCurveTo(r.x + r.w, r.y - r.h * 0.35, r.x + r.w, r.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawSand(th) {
+    const { dunes, pebbles } = scenery;
+
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(dunes[0].x, dunes[0].y);
+    for (let i = 1; i < dunes.length - 1; i++) {
+      const xc = (dunes[i].x + dunes[i + 1].x) / 2;
+      const yc = (dunes[i].y + dunes[i + 1].y) / 2;
+      ctx.quadraticCurveTo(dunes[i].x, dunes[i].y, xc, yc);
+    }
+    ctx.lineTo(dunes[dunes.length - 1].x, dunes[dunes.length - 1].y);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fillStyle = th.sand;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.06)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 砂纹
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    ctx.strokeStyle = th.sandDark;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 26) {
+        const y = scenery.base + H * 0.025 + i * H * 0.022 + Math.sin(x * 0.008 + i * 2.1) * 5;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 卵石
+    for (const p of pebbles) {
+      ctx.globalAlpha = p.a;
+      ctx.fillStyle = p.c;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 水下焦散光网：几组缓慢晃动的亮线
+  function drawCaustics(t, th) {
+    const top = H * 0.18;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = th.caustic;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 7; i++) {
+      const y0 = top + (H - top) * (i / 7);
+      ctx.beginPath();
+      for (let x = -20; x <= W + 20; x += 22) {
+        const y = y0
+          + Math.sin(x * 0.011 + t * 0.55 + i * 1.7) * 12
+          + Math.sin(x * 0.027 - t * 0.35 + i) * 6;
+        if (x === -20) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      for (let x = -20; x <= W + 20; x += 24) {
+        const y = H * (0.25 + i * 0.17) + Math.sin(x * 0.02 - t * 0.45 + i * 2.3) * 16;
+        if (x === -20) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawSeaweed(t, th) {
+    ctx.save();
+    ctx.strokeStyle = th.weed;
+    ctx.lineCap = 'round';
+    for (const w of scenery.weed) {
+      const sway = Math.sin(t * w.sway + w.phase) * w.h * 0.16;
+      ctx.lineWidth = w.w;
+      ctx.beginPath();
+      ctx.moveTo(w.x, w.base);
+      ctx.quadraticCurveTo(w.x + sway * 0.4, w.base - w.h * 0.55, w.x + sway, w.base - w.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawMarineSnow(t, th) {
+    ctx.save();
+    if (bgIndex === 2) {
+      // 夜海：发光浮游生物，闪烁
+      for (const s of scenery.snow) {
+        const y = (s.y + t * s.vy * 0.5) % H;
+        const x = s.x + Math.sin(t * 0.3 + s.ph) * 8;
+        ctx.globalAlpha = s.a * (0.45 + 0.55 * Math.sin(t * 1.2 + s.ph) ** 2);
+        ctx.fillStyle = '#9ff4ff';
+        ctx.beginPath();
+        ctx.arc(x, y, s.r * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = th.snow;
+      for (const s of scenery.snow) {
+        const y = (s.y + t * s.vy) % H;
+        const x = s.x + Math.sin(t * 0.2 + s.ph) * 10;
+        ctx.globalAlpha = s.a * 0.7;
+        ctx.beginPath();
+        ctx.arc(x, y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawVignette(th) {
+    const g = ctx.createRadialGradient(
+      W / 2, H * 0.45, Math.min(W, H) * 0.25,
+      W / 2, H * 0.45, Math.max(W, H) * 0.78
+    );
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,' + th.vignette + ')');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ---------------- 鱼 ---------------- */
+
+  class Fish {
+    constructor(src, w, h) {
+      this.src = src;
+      this.depth = rand(0.72, 1.08);
+      this.w = w * this.depth;
+      this.h = h * this.depth;
+      this.x = rand(this.w / 2, Math.max(this.w / 2 + 1, W - this.w / 2));
+      this.y = rand(this.h / 2, Math.max(this.h / 2 + 1, H - this.h / 2));
+      this.speed = rand(30, 56) * (0.7 + this.depth * 0.35);
+      this.phase = rand(0, Math.PI * 2);
+      this.flip = Math.random() < 0.5;
+      this.target = { x: this.x, y: this.y };
+      this.timer = 0;
+
+      this.el = document.createElement('img');
+      this.el.src = src;
+      this.el.alt = '';
+      this.el.draggable = false;
+      fishLayer.appendChild(this.el);
+
+      this.retarget();
+      this.draw();
+    }
+
+    // 随机选一个新的游动目标
+    retarget() {
+      this.target.x = rand(this.w / 2, Math.max(this.w / 2 + 1, W - this.w / 2));
+      this.target.y = rand(this.h / 2, Math.max(this.h / 2 + 1, H - this.h / 2));
+      this.timer = rand(2.5, 6.5);
+    }
+
+    // 保证鱼不游出画面
+    clamp() {
+      const hw = this.w / 2;
+      const hh = this.h / 2;
+      if (this.x < hw) { this.x = hw; if (this.target.x < this.x) this.retarget(); }
+      if (this.x > W - hw) { this.x = W - hw; if (this.target.x > this.x) this.retarget(); }
+      if (this.y < hh) { this.y = hh; if (this.target.y < this.y) this.retarget(); }
+      if (this.y > H - hh) { this.y = H - hh; if (this.target.y > this.y) this.retarget(); }
+    }
+
+    update(dt, t) {
+      this.timer -= dt;
+
+      const dx = this.target.x - this.x;
+      const dy = this.target.y - this.y;
+      const dist = Math.hypot(dx, dy) || 1;
+
+      if (dist < 36 || this.timer <= 0) this.retarget();
+
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      this.x += nx * this.speed * dt;
+      this.y += (ny * this.speed * 0.5 + Math.sin(t * 1.7 + this.phase) * 16) * dt;
+
+      this.clamp();
+
+      // 朝向只看水平方向，全程不旋转
+      if (Math.abs(nx) > 0.2) this.flip = nx < 0;
+    }
+
+    draw() {
+      const el = this.el;
+      el.style.width = this.w + 'px';
+      el.style.height = this.h + 'px';
+      el.style.opacity = String(Math.min(1, 0.6 + (this.depth - 0.72) / 0.36 * 0.4));
+      el.style.zIndex = String(Math.round(this.depth * 1000));
+      // 只做水平镜像，不旋转
+      el.style.transform =
+        'translate(' + (this.x - this.w / 2) + 'px,' + (this.y - this.h / 2) + 'px)' +
+        ' scaleX(' + (this.flip ? -1 : 1) + ')';
+    }
+  }
+
+  function addFish(img, src) {
+    const imgW = img.width || img.naturalWidth;
+    const imgH = img.height || img.naturalHeight;
+    if (!imgW || !imgH) return;
+
+    let h = Math.min(H * 0.22, 170);
+    let w = h * (imgW / imgH);
+
+    const maxW = W * 0.34;
+    if (w > maxW) {
+      w = maxW;
+      h = w * (imgH / imgW);
+    }
+
+    const f = new Fish(src || toDataUrl(img), w, h);
+    fishList.push(f);
+    updateEmpty();
+    scheduleSave();
+  }
+
+  // 取鼠标下方最靠前的一条鱼
+  function hitFish(x, y) {
+    let best = null;
+    for (const f of fishList) {
+      if (x > f.x - f.w / 2 && x < f.x + f.w / 2 && y > f.y - f.h / 2 && y < f.y + f.h / 2) {
+        if (!best || f.depth > best.depth) best = f;
+      }
+    }
+    return best;
+  }
+
+  function removeFish(f) {
+    const i = fishList.indexOf(f);
+    if (i >= 0) fishList.splice(i, 1);
+    if (f.el && f.el.parentNode) f.el.parentNode.removeChild(f.el);
+    updateEmpty();
+    scheduleSave();
+  }
+
+  // 右键弹菜单，确认后再删
+  const ctxMenu = document.getElementById('ctxMenu');
+  let ctxFish = null;
+
+  function openCtxMenu(f, x, y) {
+    ctxFish = f;
+    ctxMenu.classList.add('show');
+
+    const r = ctxMenu.getBoundingClientRect();
+    ctxMenu.style.left = Math.max(8, Math.min(x, W - r.width - 8)) + 'px';
+    ctxMenu.style.top = Math.max(8, Math.min(y, H - r.height - 8)) + 'px';
+  }
+
+  function closeCtxMenu() {
+    ctxFish = null;
+    ctxMenu.classList.remove('show');
+  }
+
+  document.getElementById('ctxDelete').addEventListener('click', () => {
+    if (ctxFish) removeFish(ctxFish);
+    closeCtxMenu();
+  });
+
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (pending) { cancelPlacement(); return; }
+
+    const f = hitFish(e.clientX, e.clientY);
+    if (f) openCtxMenu(f, e.clientX, e.clientY);
+    else closeCtxMenu();
+  });
+
+  // 点菜单外面关掉
+  window.addEventListener('pointerdown', (e) => {
+    if (!ctxMenu.classList.contains('show')) return;
+    if (!ctxMenu.contains(e.target)) closeCtxMenu();
+  }, true);
+
+  /* ---------------- 导入图片 ---------------- */
+
+  const GIF_SAVE_LIMIT = 1.5 * 1024 * 1024;
+
+  function loadFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+
+    // GIF 直接存原始数据，存档后还能继续播放动画
+    if (file.type === 'image/gif' && file.size <= GIF_SAVE_LIMIT) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => addFish(img, reader.result);
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    if (file.type === 'image/gif') {
+      console.warn('GIF 超过 1.5MB，存档里会变成静态图');
+    }
+
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      addFish(img);
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  }
+
+  uploadBtn.addEventListener('click', () => picker.click());
+
+  picker.addEventListener('change', () => {
+    for (const file of picker.files) loadFile(file);
+    picker.value = '';
+  });
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    dropZone.classList.add('show');
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropZone.classList.remove('show');
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dropZone.classList.remove('show');
+    for (const file of e.dataTransfer.files) loadFile(file);
+  });
+
+  window.addEventListener('paste', (e) => {
+    for (const item of e.clipboardData.items) {
+      if (!item.type.startsWith('image/')) continue;
+      const file = item.getAsFile();
+      if (file) loadFile(file);
+    }
+  });
+
+  /* ---------------- 画板 ---------------- */
+
+  const board = document.getElementById('board');
+  const bctx = board.getContext('2d');
+  const boardMask = document.getElementById('boardMask');
+  const sizeInput = document.getElementById('boardSize');
+  const sizeLabel = document.getElementById('sizeLabel');
+  const toolBtns = document.querySelectorAll('[data-tool]');
+  const swatches = document.querySelectorAll('.swatch');
+
+  let tool = 'brush';
+  let color = '#ff9f43';
+  let brushSize = 10;
+  let strokes = [];
+  let current = null;
+
+  // 一笔 = 一条完整的轨迹，撤销时整笔回退
+  function drawStroke(s) {
+    bctx.save();
+    bctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+    bctx.strokeStyle = s.color;
+    bctx.fillStyle = s.color;
+    bctx.lineWidth = s.size;
+    bctx.lineCap = 'round';
+    bctx.lineJoin = 'round';
+
+    const p = s.points;
+    if (p.length === 1) {
+      bctx.beginPath();
+      bctx.arc(p[0].x, p[0].y, s.size / 2, 0, Math.PI * 2);
+      bctx.fill();
+    } else {
+      bctx.beginPath();
+      bctx.moveTo(p[0].x, p[0].y);
+      for (let i = 1; i < p.length; i++) bctx.lineTo(p[i].x, p[i].y);
+      bctx.stroke();
+    }
+    bctx.restore();
+  }
+
+  function redrawBoard() {
+    bctx.clearRect(0, 0, board.width, board.height);
+    for (const s of strokes) drawStroke(s);
+  }
+
+  function boardPoint(e) {
+    const r = board.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (board.width / r.width),
+      y: (e.clientY - r.top) * (board.height / r.height),
+    };
+  }
+
+  board.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    board.setPointerCapture(e.pointerId);
+    current = {
+      color,
+      size: brushSize,
+      erase: tool === 'eraser',
+      points: [boardPoint(e)],
+    };
+    drawStroke(current);
+  });
+
+  board.addEventListener('pointermove', (e) => {
+    if (!current) return;
+    e.preventDefault();
+    const p = boardPoint(e);
+    const prev = current.points[current.points.length - 1];
+    current.points.push(p);
+
+    // 画的过程中只补最后一段，避免每次重绘全部轨迹
+    bctx.save();
+    bctx.globalCompositeOperation = current.erase ? 'destination-out' : 'source-over';
+    bctx.strokeStyle = current.color;
+    bctx.lineWidth = current.size;
+    bctx.lineCap = 'round';
+    bctx.lineJoin = 'round';
+    bctx.beginPath();
+    bctx.moveTo(prev.x, prev.y);
+    bctx.lineTo(p.x, p.y);
+    bctx.stroke();
+    bctx.restore();
+  });
+
+  function endStroke(e) {
+    if (!current) return;
+    if (e && board.hasPointerCapture(e.pointerId)) board.releasePointerCapture(e.pointerId);
+    strokes.push(current);
+    current = null;
+  }
+  board.addEventListener('pointerup', endStroke);
+  board.addEventListener('pointercancel', endStroke);
+
+  for (const b of toolBtns) {
+    b.addEventListener('click', () => {
+      tool = b.dataset.tool;
+      for (const x of toolBtns) x.classList.toggle('active', x === b);
+    });
+  }
+
+  for (const sw of swatches) {
+    sw.addEventListener('click', () => {
+      color = sw.dataset.color;
+      syncWheelFromColor();
+      for (const x of swatches) x.classList.toggle('active', x === sw);
+    });
+  }
+
+  sizeInput.addEventListener('input', () => {
+    brushSize = Number(sizeInput.value);
+    sizeLabel.textContent = brushSize;
+  });
+
+  document.getElementById('boardUndo').addEventListener('click', () => {
+    strokes.pop();
+    redrawBoard();
+  });
+
+  document.getElementById('boardClear').addEventListener('click', () => {
+    strokes = [];
+    redrawBoard();
+  });
+
+  // 裁掉四周透明空白，让鱼在鱼缸里大小合适
+  function trimTransparent(src) {
+    const g = src.getContext('2d');
+    const width = src.width;
+    const height = src.height;
+    const data = g.getImageData(0, 0, width, height).data;
+
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+
+    for (let y = 0; y < height; y++) {
+      const row = y * width * 4;
+      for (let x = 0; x < width; x++) {
+        if (data[row + x * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+
+    const pad = 6;
+    minX = Math.max(0, minX - pad);
+    minY = Math.max(0, minY - pad);
+    maxX = Math.min(width - 1, maxX + pad);
+    maxY = Math.min(height - 1, maxY + pad);
+
+    const out = document.createElement('canvas');
+    out.width = maxX - minX + 1;
+    out.height = maxY - minY + 1;
+    out.getContext('2d').drawImage(src, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  let boardMode = 'fish';
+
+  function openBoard(mode) {
+    boardMode = mode;
+    closeWheel();
+    document.getElementById('boardTitle').textContent = mode === 'fish' ? '画一条鱼' : '画一个装饰';
+    document.getElementById('boardTip').textContent = mode === 'fish'
+      ? '鱼头朝右画，背景留空，画完会自动裁掉空白'
+      : '珊瑚、水草、石头都行；点画面放位置，滚轮调大小，放好后可拖动、右上角叉删除';
+    boardMask.classList.add('show');
+  }
+  function closeBoard() {
+    closeWheel();
+    boardMask.classList.remove('show');
+  }
+
+  drawFishBtn.addEventListener('click', () => openBoard('fish'));
+  drawDecorBtn.addEventListener('click', () => openBoard('decor'));
+  document.getElementById('boardCancel').addEventListener('click', closeBoard);
+  boardMask.addEventListener('pointerdown', (e) => {
+    if (e.target === boardMask) closeBoard();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (wheelPop.classList.contains('show')) { closeWheel(); return; }
+      if (pending) { cancelPlacement(); return; }
+      if (ctxMenu.classList.contains('show')) { closeCtxMenu(); return; }
+      if (selectedDecor) { selectedDecor = null; return; }
+      if (boardMask.classList.contains('show')) closeBoard();
+      return;
+    }
+
+    if ((e.key === 'Delete' || e.key === 'Backspace') &&
+        selectedDecor && !boardMask.classList.contains('show')) {
+      e.preventDefault();
+      removeDecor(selectedDecor);
+    }
+  });
+
+  document.getElementById('boardDone').addEventListener('click', () => {
+    const art = trimTransparent(board);
+    if (!art) return; // 空画布不生成东西
+
+    if (boardMode === 'fish') addFish(art);
+    else startPlacement(art);
+
+    strokes = [];
+    redrawBoard();
+    closeBoard();
+  });
+
+  /* ---------------- 色环 ---------------- */
+
+  const wheelBtn = document.getElementById('colorWheelBtn');
+  const wheelDot = document.getElementById('wheelDot');
+  const wheelPop = document.getElementById('wheelPop');
+  const wheelCanvas = document.getElementById('wheel');
+  const wctx = wheelCanvas.getContext('2d');
+  const wheelPreview = document.getElementById('wheelPreview');
+  const wheelHex = document.getElementById('wheelHex');
+
+  const WC = 200;
+  const WCX = WC / 2;
+  const WCY = WC / 2;
+  const RING_OUT = 96;
+  const RING_IN = 78;
+  const SQ = 116;
+  const SQ_X = WCX - SQ / 2;
+  const SQ_Y = WCY - SQ / 2;
+
+  let hsv = { h: 0, s: 1, v: 1 };
+  let wheelDrag = null;
+
+  // 色环是不变的，先画一次缓存起来
+  const ringCache = document.createElement('canvas');
+  ringCache.width = WC;
+  ringCache.height = WC;
+
+  (function paintRing() {
+    const g = ringCache.getContext('2d');
+    g.translate(WCX, WCY);
+    g.lineWidth = RING_OUT - RING_IN;
+    const r = (RING_OUT + RING_IN) / 2;
+    for (let i = 0; i < 360; i++) {
+      g.beginPath();
+      g.arc(0, 0, r, (i - 0.6) * Math.PI / 180, (i + 0.6) * Math.PI / 180);
+      g.strokeStyle = 'hsl(' + i + ',100%,50%)';
+      g.stroke();
+    }
+  })();
+
+  function hsvToHex(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+    const m = v - c;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+
+    const to = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+    return '#' + to(r) + to(g) + to(b);
+  }
+
+  function hexToHsv(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+
+    let h = 0;
+    if (d) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h, s: max ? d / max : 0, v: max };
+  }
+
+  function drawWheel() {
+    wctx.clearRect(0, 0, WC, WC);
+    wctx.drawImage(ringCache, 0, 0);
+
+    // 饱和度/明度方块
+    wctx.fillStyle = 'hsl(' + hsv.h + ',100%,50%)';
+    wctx.fillRect(SQ_X, SQ_Y, SQ, SQ);
+
+    const gw = wctx.createLinearGradient(SQ_X, 0, SQ_X + SQ, 0);
+    gw.addColorStop(0, 'rgba(255,255,255,1)');
+    gw.addColorStop(1, 'rgba(255,255,255,0)');
+    wctx.fillStyle = gw;
+    wctx.fillRect(SQ_X, SQ_Y, SQ, SQ);
+
+    const gb = wctx.createLinearGradient(0, SQ_Y, 0, SQ_Y + SQ);
+    gb.addColorStop(0, 'rgba(0,0,0,0)');
+    gb.addColorStop(1, 'rgba(0,0,0,1)');
+    wctx.fillStyle = gb;
+    wctx.fillRect(SQ_X, SQ_Y, SQ, SQ);
+
+    wctx.strokeStyle = 'rgba(255,255,255,.3)';
+    wctx.lineWidth = 1;
+    wctx.strokeRect(SQ_X + 0.5, SQ_Y + 0.5, SQ - 1, SQ - 1);
+
+    // 方块里的取色点
+    const px = SQ_X + hsv.s * SQ;
+    const py = SQ_Y + (1 - hsv.v) * SQ;
+    wctx.beginPath();
+    wctx.arc(px, py, 6, 0, Math.PI * 2);
+    wctx.strokeStyle = hsv.v > 0.55 ? '#111' : '#fff';
+    wctx.lineWidth = 2;
+    wctx.stroke();
+
+    // 环上的色相标记
+    const a = hsv.h * Math.PI / 180;
+    const rr = (RING_OUT + RING_IN) / 2;
+    const hx = WCX + Math.cos(a) * rr;
+    const hy = WCY + Math.sin(a) * rr;
+    wctx.beginPath();
+    wctx.arc(hx, hy, 7, 0, Math.PI * 2);
+    wctx.strokeStyle = '#fff';
+    wctx.lineWidth = 2;
+    wctx.stroke();
+    wctx.beginPath();
+    wctx.arc(hx, hy, 4, 0, Math.PI * 2);
+    wctx.fillStyle = 'hsl(' + hsv.h + ',100%,50%)';
+    wctx.fill();
+  }
+
+  function applyWheelColor() {
+    color = hsvToHex(hsv.h, hsv.s, hsv.v);
+    wheelPreview.style.background = color;
+    wheelDot.style.background = color;
+    wheelHex.textContent = color;
+    for (const x of swatches) x.classList.remove('active');
+  }
+
+  function syncWheelFromColor() {
+    hsv = hexToHsv(color);
+    applyWheelColor();
+    drawWheel();
+  }
+
+  function wheelPoint(e) {
+    const r = wheelCanvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (WC / r.width),
+      y: (e.clientY - r.top) * (WC / r.height),
+    };
+  }
+
+  function updateFromPoint(x, y, mode) {
+    if (mode === 'ring') {
+      let a = Math.atan2(y - WCY, x - WCX) * 180 / Math.PI;
+      if (a < 0) a += 360;
+      hsv.h = a;
+    } else {
+      hsv.s = Math.min(1, Math.max(0, (x - SQ_X) / SQ));
+      hsv.v = Math.min(1, Math.max(0, 1 - (y - SQ_Y) / SQ));
+    }
+    applyWheelColor();
+    drawWheel();
+  }
+
+  wheelCanvas.addEventListener('pointerdown', (e) => {
+    const p = wheelPoint(e);
+    const d = Math.hypot(p.x - WCX, p.y - WCY);
+    const inSquare = p.x >= SQ_X && p.x <= SQ_X + SQ && p.y >= SQ_Y && p.y <= SQ_Y + SQ;
+
+    if (d >= RING_IN && d <= RING_OUT) wheelDrag = 'ring';
+    else if (inSquare) wheelDrag = 'square';
+    else return;
+
+    e.preventDefault();
+    wheelCanvas.setPointerCapture(e.pointerId);
+    updateFromPoint(p.x, p.y, wheelDrag);
+  });
+
+  wheelCanvas.addEventListener('pointermove', (e) => {
+    if (!wheelDrag) return;
+    const p = wheelPoint(e);
+    updateFromPoint(p.x, p.y, wheelDrag);
+  });
+
+  wheelCanvas.addEventListener('pointerup', () => { wheelDrag = null; });
+  wheelCanvas.addEventListener('pointercancel', () => { wheelDrag = null; });
+
+  function openWheel() {
+    syncWheelFromColor();
+    wheelPop.classList.add('show');
+
+    const r = wheelBtn.getBoundingClientRect();
+    const pr = wheelPop.getBoundingClientRect();
+    let left = r.left;
+    let top = r.top - pr.height - 10;
+    if (top < 8) top = r.bottom + 10;
+    left = Math.max(8, Math.min(left, window.innerWidth - pr.width - 8));
+    wheelPop.style.left = left + 'px';
+    wheelPop.style.top = top + 'px';
+  }
+
+  function closeWheel() {
+    wheelPop.classList.remove('show');
+    wheelDrag = null;
+  }
+
+  wheelBtn.addEventListener('click', () => {
+    if (wheelPop.classList.contains('show')) closeWheel();
+    else openWheel();
+  });
+
+  window.addEventListener('pointerdown', (e) => {
+    if (!wheelPop.classList.contains('show')) return;
+    if (wheelPop.contains(e.target) || wheelBtn.contains(e.target)) return;
+    closeWheel();
+  }, true);
+
+  /* ---------------- 装饰摆放 ---------------- */
+
+  let pending = null;
+  let pendingScale = 1;
+  let selectedDecor = null;
+  let dragging = null;
+
+  function startPlacement(img) {
+    const imgW = img.width || img.naturalWidth;
+    const imgH = img.height || img.naturalHeight;
+
+    let h = Math.min(H * 0.3, 240);
+    let w = h * (imgW / imgH);
+    const maxW = W * 0.4;
+    if (w > maxW) {
+      w = maxW;
+      h = w * (imgH / imgW);
+    }
+
+    selectedDecor = null;
+    pending = { img, src: toDataUrl(img), w, h, x: W / 2, y: H / 2 };
+    pendingScale = 1;
+    canvas.style.cursor = 'copy';
+  }
+
+  function cancelPlacement() {
+    pending = null;
+    canvas.style.cursor = '';
+  }
+
+  function placeDecor() {
+    if (!pending) return;
+    const item = {
+      img: pending.img,
+      src: pending.src,
+      x: pending.x,
+      y: pending.y,
+      w: pending.w * pendingScale,
+      h: pending.h * pendingScale,
+    };
+    decors.push(item);
+    selectedDecor = item;
+    cancelPlacement();
+    updateEmpty();
+    scheduleSave();
+  }
+
+  function hitDecor(x, y) {
+    // decors 每帧按 y 排过序，倒着找就是最前面那一件
+    for (let i = decors.length - 1; i >= 0; i--) {
+      const d = decors[i];
+      if (x > d.x - d.w / 2 && x < d.x + d.w / 2 && y > d.y - d.h / 2 && y < d.y + d.h / 2) return d;
+    }
+    return null;
+  }
+
+  function badgeCenter(d) {
+    return { x: d.x + d.w / 2, y: d.y - d.h / 2 };
+  }
+
+  function removeDecor(d) {
+    const i = decors.indexOf(d);
+    if (i >= 0) decors.splice(i, 1);
+    if (selectedDecor === d) selectedDecor = null;
+    updateEmpty();
+    scheduleSave();
+  }
+
+  function drawSelection(d) {
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, .85)';
+    ctx.strokeRect(d.x - d.w / 2 - 2, d.y - d.h / 2 - 2, d.w + 4, d.h + 4);
+
+    const c = badgeCenter(d);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#d9534f';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, .85)';
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(c.x - 4, c.y - 4);
+    ctx.lineTo(c.x + 4, c.y + 4);
+    ctx.moveTo(c.x + 4, c.y - 4);
+    ctx.lineTo(c.x - 4, c.y + 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+
+    if (pending) {
+      e.preventDefault();
+      placeDecor();
+      return;
+    }
+
+    // 点中选中装饰右上角的叉，直接删掉
+    if (selectedDecor) {
+      const c = badgeCenter(selectedDecor);
+      if (Math.hypot(e.clientX - c.x, e.clientY - c.y) <= 16) {
+        removeDecor(selectedDecor);
+        canvas.style.cursor = '';
+        return;
+      }
+    }
+
+    const hit = hitDecor(e.clientX, e.clientY);
+    selectedDecor = hit;
+
+    if (hit) {
+      dragging = { decor: hit, dx: hit.x - e.clientX, dy: hit.y - e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+    } else {
+      canvas.style.cursor = '';
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (pending) {
+      pending.x = e.clientX;
+      pending.y = e.clientY;
+      return;
+    }
+
+    if (dragging) {
+      const d = dragging.decor;
+      d.x = Math.min(W, Math.max(0, e.clientX + dragging.dx));
+      d.y = Math.min(H, Math.max(0, e.clientY + dragging.dy));
+      return;
+    }
+
+    canvas.style.cursor = hitDecor(e.clientX, e.clientY) ? 'grab' : '';
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    if (e && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    dragging = null;
+    canvas.style.cursor = e && hitDecor(e.clientX, e.clientY) ? 'grab' : '';
+    scheduleSave();
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  window.addEventListener('wheel', (e) => {
+    if (!pending) return;
+    e.preventDefault();
+    const next = pendingScale * (e.deltaY > 0 ? 0.92 : 1.08);
+    pendingScale = Math.min(3, Math.max(0.3, next));
+  }, { passive: false });
+
+  function drawPending() {
+    if (!pending) return;
+    const w = pending.w * pendingScale;
+    const h = pending.h * pendingScale;
+
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    ctx.drawImage(pending.img, pending.x - w / 2, pending.y - h / 2, w, h);
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, .65)';
+    ctx.strokeRect(pending.x - w / 2, pending.y - h / 2, w, h);
+    ctx.restore();
+  }
+
+  function updateEmpty() {
+    emptyHint.classList.toggle('hide', fishList.length > 0 || decors.length > 0);
+  }
+
+  /* ---------------- 存档 ---------------- */
+
+  const SAVE_KEY = 'fish-tank-v1';
+  let saveTimer = 0;
+
+  // 统一压到 512px 以内再编码，避免 localStorage 撑爆
+  function toDataUrl(img) {
+    const sw = img.width || img.naturalWidth;
+    const sh = img.height || img.naturalHeight;
+    const maxSide = 512;
+    const scale = Math.min(1, maxSide / Math.max(sw, sh));
+
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * scale));
+    c.height = Math.max(1, Math.round(sh * scale));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/webp', 0.85);
+  }
+
+  // 位置和尺寸都存成相对比例，换窗口大小也不会错位
+  function snapshot() {
+    return {
+      v: 1,
+      bg: bgIndex,
+      fish: fishList.map((f) => ({
+        src: f.src,
+        nx: f.x / W,
+        ny: f.y / H,
+        rh: f.h / H,
+        ar: f.w / f.h,
+        depth: f.depth,
+        speed: f.speed,
+        phase: f.phase,
+        flip: f.flip,
+      })),
+      decors: decors.map((d) => ({
+        src: d.src,
+        nx: d.x / W,
+        ny: d.y / H,
+        rh: d.h / H,
+        ar: d.w / d.h,
+      })),
+    };
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
+    } catch (err) {
+      console.warn('存档失败：', err);
+    }
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  // 把一份存档数据铺进鱼缸（先清空现有内容）
+  function loadSnapshot(data) {
+    if (typeof data.bg === 'number' && BG_THEMES[data.bg]) {
+      bgIndex = data.bg;
+      applyTheme();
+    }
+
+    for (const f of fishList.splice(0)) {
+      if (f.el && f.el.parentNode) f.el.parentNode.removeChild(f.el);
+    }
+    decors.length = 0;
+    selectedDecor = null;
+
+    for (const s of data.decors || []) {
+      if (!s || !s.src) continue;
+      const img = new Image();
+      img.onload = () => {
+        decors.push({
+          img,
+          src: s.src,
+          x: s.nx * W,
+          y: s.ny * H,
+          w: s.rh * H * s.ar,
+          h: s.rh * H,
+        });
+        updateEmpty();
+      };
+      img.src = s.src;
+    }
+
+    for (const s of data.fish || []) {
+      if (!s || !s.src) continue;
+      const f = new Fish(s.src, 1, 1);
+      f.depth = s.depth || 1;
+      f.h = s.rh * H;
+      f.w = f.h * s.ar;
+      f.x = s.nx * W;
+      f.y = s.ny * H;
+      f.speed = s.speed || f.speed;
+      f.phase = s.phase || 0;
+      f.flip = !!s.flip;
+      f.target = { x: f.x, y: f.y };
+      f.retarget();
+      f.clamp();
+      f.draw();
+      fishList.push(f);
+      updateEmpty();
+    }
+  }
+
+  function restore() {
+    let raw;
+    try {
+      raw = localStorage.getItem(SAVE_KEY);
+    } catch (err) {
+      return;
+    }
+    if (!raw) return;
+
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (err) {
+      return;
+    }
+
+    loadSnapshot(data);
+  }
+
+  // 导出成 fishtank.json，可以直接存到项目文件夹
+  async function exportSave() {
+    const data = { app: 'fish-tank', exportedAt: new Date().toISOString(), ...snapshot() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+
+    // Chrome/Edge 支持文件选择框，能直接选到项目文件夹
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: 'fishtank.json',
+          types: [{ description: '鱼缸存档', accept: { 'application/json': ['.json'] } }],
+        });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    // 其他情况走普通下载，文件在下载目录，自己挪到项目文件夹
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'fishtank.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const importFile = document.getElementById('importFile');
+  document.getElementById('exportSave').addEventListener('click', exportSave);
+  document.getElementById('importSave').addEventListener('click', () => importFile.click());
+
+  importFile.addEventListener('change', () => {
+    const file = importFile.files && importFile.files[0];
+    importFile.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data;
+      try {
+        data = JSON.parse(reader.result);
+      } catch (err) {
+        alert('这个文件不是有效的存档');
+        return;
+      }
+      if (!data || (!Array.isArray(data.fish) && !Array.isArray(data.decors))) {
+        alert('这个文件不是有效的存档');
+        return;
+      }
+
+      try {
+        loadSnapshot(data);
+        saveNow();
+        alert('存档已导入');
+      } catch (err) {
+        console.warn('导入失败：', err);
+        alert('导入失败，文件可能已损坏');
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  window.addEventListener('pagehide', saveNow);
+
+  /* ---------------- 主循环 ---------------- */
+
+  let last = performance.now();
+  let elapsed = 0;
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    elapsed += dt;
+
+    drawBackground(elapsed);
+    updateBubbles(dt, elapsed);
+    drawBubbles();
+
+    // 装饰按 y 排序，靠下的画在前面
+    decors.sort((a, b) => a.y - b.y);
+    for (const d of decors) {
+      ctx.drawImage(d.img, d.x - d.w / 2, d.y - d.h / 2, d.w, d.h);
+    }
+
+    for (const f of fishList) f.update(dt, elapsed);
+
+    for (const f of fishList) f.draw();
+
+    if (selectedDecor) drawSelection(selectedDecor);
+
+    drawPending();
+
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+
+  resize();
+  applyTheme();
+  updateEmpty();
+  restore();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

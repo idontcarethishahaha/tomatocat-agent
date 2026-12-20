@@ -606,6 +606,16 @@ class TomatoCatAgent:
                 logger.warning(f"[agent] meme 协议注入失败: {e}")
         else:
             logger.warning("[agent] meme_service 未初始化")
+
+        # 好感度状态：关系阶段与心情用于调节语气（双时间尺度模型的短期维度）
+        try:
+            from ..affection import get_default
+
+            affection_block = get_default().build_prompt_block()
+            if affection_block:
+                prompt += f"\n\n{affection_block}"
+        except Exception as e:
+            logger.debug("[agent] 好感度状态注入失败: %s", e)
         return prompt
 
     async def handle_message(

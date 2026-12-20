@@ -214,6 +214,14 @@ async def serve(
         raise
     workspace.mkdir(parents=True, exist_ok=True)
 
+    # 好感度状态与服务端同源，供记忆召回加权使用
+    try:
+        from tomatocat.affection import configure as _configure_affection
+
+        _configure_affection(workspace / "affection.json")
+    except Exception as exc:  # 状态文件异常不应阻断启动
+        logger.warning("好感度状态初始化失败: %s", exc)
+
     instance_lock = None
     if not maintenance_mode:
         from tomatocat.instance_lock import WorkspaceInstanceLock
@@ -790,6 +798,11 @@ def _run_desktop(config_path: Path, workspace: Path) -> None:
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
+    # QtWebEngine 必须在 QApplication 创建之前导入，否则内嵌鱼缸窗口无法初始化
+    try:
+        import PyQt6.QtWebEngineWidgets  # noqa: F401
+    except ImportError:
+        pass
     app = QApplication(sys.argv)
     app.setApplicationName("TomatoCat")
     app.setQuitOnLastWindowClosed(False)

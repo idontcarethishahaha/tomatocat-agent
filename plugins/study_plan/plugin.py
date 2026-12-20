@@ -1,7 +1,6 @@
 """学习计划插件 - 番茄猫学习助手
 
-参考 tomatocat 项目的实现，采用 target/completed/unit 灵活单位设计。
-支持：题、章、页、小时等多种单位；进度百分比计算；连续学习天数追踪。
+学习计划：target/completed/unit 灵活单位、进度百分比、连续学习天数。
 """
 
 from __future__ import annotations

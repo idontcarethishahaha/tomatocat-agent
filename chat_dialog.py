@@ -1,8 +1,9 @@
 """Chat bubble dialog for the desktop pet."""
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout,
                               QTextEdit, QLineEdit, QPushButton, QLabel)
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QPoint, QEvent, QRect
-from PyQt6.QtGui import QFont, QMouseEvent
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QPoint, QEvent, QRect, QUrl
+from PyQt6.QtGui import (QFont, QMouseEvent, QPixmap, QTextCursor,
+                         QTextDocument, QTextImageFormat)
 
 import threading
 import json
@@ -113,6 +114,8 @@ class ChatBubble(QWidget):
         self._request_futures = {}
         self._cancelled_requests = set()
         self._theme = _get_theme()
+        self._drag_offset: QPoint | None = None
+        self._media_seq = 0
 
         self._result_signal.connect(self._on_result)
         self._error_signal.connect(self._on_error)
@@ -231,6 +234,32 @@ class ChatBubble(QWidget):
         x = max(screen.left(), min(px - self.width() // 2, screen.right() - self.width()))
         y = max(screen.top(), pet_geometry.top() - self.height() - 12)
         self.move(QPoint(x, y))
+
+    # ── 拖动：按住标题栏或空白处移动窗口 ──────────────────
+
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton:
+            handle = self.windowHandle()
+            if handle is not None and handle.startSystemMove():
+                event.accept()
+                return
+            self._drag_offset = (
+                event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            )
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        self._drag_offset = None
+        super().mouseReleaseEvent(event)
 
     def _append_text(self, role, color, text):
         safe = html_escape(text).replace("\n", "<br>")
@@ -353,19 +382,7 @@ class ChatBubble(QWidget):
         self._append_text("🐾 番茄猫", self._theme["assistant_color"], text)
 
         for media_path in media_paths:
-            try:
-                media_str = str(media_path)
-                if media_str.lower().endswith(".gif"):
-                    from PyQt6.QtCore import QUrl
-                    from PyQt6.QtGui import QTextDocument
-                    gif_html = f'<img src="{QUrl.fromLocalFile(media_str).toString()}" style="max-height: 150px;"/>'
-                    self.history_view.append(gif_html)
-                else:
-                    from PyQt6.QtCore import QUrl
-                    img_html = f'<img src="{QUrl.fromLocalFile(media_str).toString()}" style="max-height: 200px;"/>'
-                    self.history_view.append(img_html)
-            except Exception:
-                pass
+            self._insert_media(media_path)
 
         self._streaming = False
         self._active_request_id = None
@@ -373,6 +390,36 @@ class ChatBubble(QWidget):
         self._history.append({"role": "assistant", "content": text})
         self._save_history()
         self.input_box.setEnabled(True)
+
+    def _insert_media(self, media_path) -> None:
+        """表情包按小窗宽度缩放后插入，避免图片撑爆聊天区。"""
+        pixmap = QPixmap(str(media_path))
+        if pixmap.isNull():
+            return
+        max_width = max(140, self.history_view.viewport().width() - 36)
+        if pixmap.width() > max_width:
+            pixmap = pixmap.scaledToWidth(
+                max_width, Qt.TransformationMode.SmoothTransformation
+            )
+        if pixmap.height() > 260:
+            pixmap = pixmap.scaledToHeight(
+                260, Qt.TransformationMode.SmoothTransformation
+            )
+
+        self._media_seq += 1
+        name = f"meme-{self._media_seq}"
+        self.history_view.document().addResource(
+            QTextDocument.ResourceType.ImageResource, QUrl(name), pixmap
+        )
+        cursor = self.history_view.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        self.history_view.setTextCursor(cursor)
+        fmt = QTextImageFormat()
+        fmt.setName(name)
+        fmt.setWidth(pixmap.width())
+        fmt.setHeight(pixmap.height())
+        cursor.insertImage(fmt)
+        self.history_view.append("")
 
     def _on_error(self, request_id, err):
         if request_id != self._active_request_id or not self._streaming:

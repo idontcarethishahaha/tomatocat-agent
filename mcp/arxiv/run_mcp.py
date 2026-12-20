@@ -1,9 +1,11 @@
 import json
 import os
+import re
 import time
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -18,6 +20,8 @@ ACK_FILE = _STATE_DIR / "ack_state.json"
 LAST_FETCH_FILE = _STATE_DIR / "last_fetch.json"
 
 ARXIV_BASE = "http://export.arxiv.org/api/query"
+# 旧版 API 会被 arXiv 按 IP 拦截 403，官方每日 RSS 作为备用源
+ARXIV_RSS_BASE = "https://rss.arxiv.org/rss/"
 # 直连队列：系统若配了 HTTP_PROXY 而代理没开，urllib 会直接连接被拒
 _DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -70,8 +74,8 @@ def _build_query() -> str:
     return " AND ".join(query_parts) if query_parts else "cat:cs.AI"
 
 
-def _fetch_papers() -> tuple[list[dict], str]:
-    """抓取论文列表。返回 (papers, error)；error 为空串表示请求成功。"""
+def _fetch_api_papers() -> tuple[list[dict], str]:
+    """调用旧版 arXiv API。返回 (papers, error)；error 为空串表示请求成功。"""
     query = _build_query()
     params = {
         "search_query": query,
@@ -127,6 +131,87 @@ def _fetch_papers() -> tuple[list[dict], str]:
             continue
 
     return papers, ""
+
+
+def _strip_rss_description(desc: str) -> str:
+    """去掉 RSS 描述里的 arXiv 编号前缀和 Abstract: 标记。"""
+    text = desc.strip()
+    text = re.sub(r"^arXiv:\S+\s+Announce Type:\s*\S+\s*", "", text)
+    return re.sub(r"^Abstract:\s*", "", text)
+
+
+def _fetch_rss_papers() -> tuple[list[dict], str]:
+    """RSS 备用源：旧版 API 被 403 拦截时，改读官方每日分类 feed。"""
+    papers: list[dict] = []
+    seen: set[str] = set()
+    errors: list[str] = []
+    categories = [c.strip() for c in CATEGORIES if c.strip()]
+    for index, category in enumerate(categories):
+        if index:
+            # arXiv 老接口限速：每 3 秒最多一次请求
+            time.sleep(3.2)
+        try:
+            req = urllib.request.Request(
+                ARXIV_RSS_BASE + category,
+                headers={"User-Agent": "tomatocat-agent/1.0"},
+            )
+            with _DIRECT_OPENER.open(req, timeout=20) as resp:
+                data = resp.read().decode("utf-8")
+            root = ET.fromstring(data)
+        except Exception as exc:
+            errors.append(f"{category}: {type(exc).__name__}: {exc}")
+            continue
+
+        for item in root.iter("item"):
+            link = (item.findtext("link") or "").strip()
+            match = re.search(r"arxiv\.org/abs/([^/?#]+)$", link)
+            if not match:
+                continue
+            arxiv_id = match.group(1)
+            if arxiv_id in seen:
+                continue
+            seen.add(arxiv_id)
+
+            pub_date = (item.findtext("pubDate") or "").strip()
+            published = pub_date
+            if pub_date:
+                try:
+                    published = parsedate_to_datetime(pub_date).date().isoformat()
+                except Exception:
+                    pass
+            authors = [
+                name.strip()
+                for name in (
+                    item.findtext("{http://purl.org/dc/elements/1.1/}creator") or ""
+                ).split(",")
+                if name.strip()
+            ]
+            cat = (item.findtext("category") or "").strip()
+            papers.append({
+                "id": f"http://arxiv.org/abs/{arxiv_id}",
+                "title": (item.findtext("title") or "").strip().replace("\n", " "),
+                "summary": _strip_rss_description(item.findtext("description") or ""),
+                "published": published,
+                "authors": authors[:5],
+                "categories": [cat] if cat else [],
+                "pdf_url": "",
+                "abs_url": link,
+            })
+
+    if papers:
+        return papers[:MAX_RESULTS], ""
+    return [], "; ".join(errors)
+
+
+def _fetch_papers() -> tuple[list[dict], str]:
+    """抓取论文列表：优先旧版 API，被拦截时自动回退到官方 RSS。"""
+    papers, api_error = _fetch_api_papers()
+    if papers:
+        return papers, ""
+    rss_papers, rss_error = _fetch_rss_papers()
+    if rss_papers:
+        return rss_papers, ""
+    return [], f"{api_error}；RSS 备用源也失败: {rss_error}"
 
 
 def _score_paper(paper: dict) -> float:

@@ -24,6 +24,7 @@ from tomatocat.memory2.embedder import Embedder
 from tomatocat.memory2.retriever import Retriever
 from tomatocat.memory import MemoryEngine as FileMemoryEngine, split_emotion_tag
 from tomatocat.memory_dream import MemoryDreamLoop, MemoryDreamer
+from tomatocat.affection import relationship_now
 from tomatocat.observe_ctx import current_turn_id
 
 logger = logging.getLogger("plugins.default_memory")
@@ -159,6 +160,7 @@ class DefaultMemoryEngine(MemoryEngine):
                 source_ref=request.hints.get("source_ref", ""),
                 happened_at=request.hints.get("happened_at") or datetime.now().astimezone().isoformat(),
                 emotional_weight=emotional_weight,
+                bond_snapshot=int(round(relationship_now())),
                 session_key=request.scope.session_key,
                 source_kind=request.source_kind,
                 confidence=confidence,
