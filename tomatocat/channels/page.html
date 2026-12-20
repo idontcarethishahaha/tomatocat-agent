@@ -520,52 +520,6 @@
   .led-share-top { display: flex; justify-content: space-between; font-size: 12px; color: #6a6459; margin-bottom: 3px; }
   .led-empty { padding: 16px; text-align: center; font-size: 12.5px; color: #a5a094; }
 
-  /* 签到与扭蛋 */
-  .ci-hero { background: #fff; border: 1px solid #eeeadf; border-radius: 14px; padding: 12px; }
-  .ci-hero-top { display: flex; align-items: center; gap: 10px; }
-  .ci-emoji {
-    width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px;
-    background: #fdf1e7; display: grid; place-items: center; font-size: 22px;
-  }
-  .ci-hero-top b { display: block; font-size: 14px; color: #2c2c28; }
-  .ci-hero-top small { display: block; font-size: 11.5px; color: #a5a094; margin-top: 2px; }
-  .ci-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-  .ci-stat { background: #fbf8f1; border-radius: 10px; padding: 7px 8px; }
-  .ci-stat span { display: block; font-size: 11px; color: #a5a094; }
-  .ci-stat b { display: block; margin-top: 2px; font-size: 15px; color: #c9533f; }
-  .ci-actions { display: flex; gap: 8px; margin-top: 12px; }
-  .ci-btn {
-    flex: 1; padding: 9px 0; border-radius: 11px; border: 1px solid #e8e4da;
-    background: #fff; font-size: 13px; color: #6a6459;
-  }
-  .ci-btn.primary { background: #fdeee9; border-color: #e2543a; color: #c9533f; font-weight: 600; }
-  .ci-btn:disabled { opacity: .5; }
-  .ci-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .ci-item {
-    background: #fff; border: 1px solid #eeeadf; border-radius: 12px;
-    padding: 8px 4px; text-align: center;
-  }
-  .ci-item .e { font-size: 22px; line-height: 1.2; }
-  .ci-item span { display: block; margin-top: 3px; font-size: 10.5px; color: #8a8578; }
-  .ci-item.locked { background: #faf8f3; border-style: dashed; }
-  .ci-item.locked .e { filter: grayscale(1); opacity: .35; }
-  .ci-item.locked span { color: #cfc9bb; }
-  .ci-pop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(44, 40, 32, .35); backdrop-filter: blur(2px); }
-  .ci-pop[hidden] { display: none; }
-  .ci-pop-card {
-    background: #fff; border-radius: 18px; padding: 22px 28px; text-align: center;
-    box-shadow: 0 16px 50px rgba(40, 34, 22, .3);
-    animation: ciPop .35s cubic-bezier(.2, 1.4, .4, 1);
-  }
-  .ci-pop-card .e { font-size: 46px; line-height: 1.1; }
-  .ci-pop-card b { display: block; margin-top: 8px; font-size: 15px; color: #2c2c28; }
-  .ci-pop-card small { display: block; margin-top: 4px; font-size: 12px; color: #a5a094; }
-  .ci-pop-card button {
-    margin-top: 14px; padding: 8px 22px; border-radius: 10px;
-    background: #fdeee9; border: 1px solid #e2543a; color: #c9533f; font-size: 13px;
-  }
-  @keyframes ciPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-
   /* 白噪音专注电台 */
   .sf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .sf-chip {
@@ -917,14 +871,6 @@
       </svg>
       <span class="st-label">记账</span>
     </button>
-    <button class="side-tool" type="button" data-tool="checkin">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-           stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="8" width="18" height="12" rx="2"/>
-        <path d="M3 12h18M12 8v12M12 8c-1.8 0-3.5-1-3.5-2.6S9.3 3 10.6 3 12 4.6 12 8zm0 0c1.8 0 3.5-1 3.5-2.6S13.7 3 12.4 3 12 4.6 12 8z"/>
-      </svg>
-      <span class="st-label">签到</span>
-    </button>
     <button class="side-tool" type="button" data-tool="games">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <rect x="2.5" y="7" width="19" height="11" rx="4.5"/>
@@ -1148,28 +1094,6 @@
       <div class="pane-title">🧾 本月流水</div>
       <div class="led-list" id="ledList"></div>
     </section>
-    <section class="pane" data-pane="checkin">
-      <div class="ci-hero">
-        <div class="ci-hero-top">
-          <div class="ci-emoji" id="ciEmoji">🎁</div>
-          <div>
-            <b id="ciTitle">今天还没签到喵~</b>
-            <small id="ciSub">签到攒扭蛋券，抽猫猫贴纸</small>
-          </div>
-        </div>
-        <div class="ci-stats">
-          <div class="ci-stat"><span>连续签到</span><b id="ciStreak">0 天</b></div>
-          <div class="ci-stat"><span>扭蛋券</span><b id="ciTickets">0 张</b></div>
-          <div class="ci-stat"><span>收集</span><b id="ciOwned">0/0</b></div>
-        </div>
-        <div class="ci-actions">
-          <button class="ci-btn primary" id="ciSign" type="button">📅 每日签到</button>
-          <button class="ci-btn" id="ciGacha" type="button">🎰 扭一个</button>
-        </div>
-      </div>
-      <div class="pane-title">🎨 贴纸收集册</div>
-      <div class="ci-grid" id="ciGrid"></div>
-    </section>
     <section class="pane" data-pane="games">
       <div class="gm-lobby" id="gmLobby">
         <button class="gm-card" type="button" id="gmGomoku">
@@ -1310,16 +1234,6 @@
       <button type="button" id="pdClose" aria-label="关闭">✕</button>
     </div>
     <iframe id="pdFrame" title="小游戏"></iframe>
-  </div>
-</div>
-
-<!-- 签到 / 扭蛋结果弹窗 -->
-<div class="ci-pop" id="ciPop" hidden>
-  <div class="ci-pop-card">
-    <div class="e" id="ciPopEmoji">🎉</div>
-    <b id="ciPopName">恭喜喵~</b>
-    <small id="ciPopSub"></small>
-    <button type="button" id="ciPopClose">好耶</button>
   </div>
 </div>
 
@@ -2152,7 +2066,7 @@ const toolDrawer = document.getElementById("drawer");
 const toolMask = document.getElementById("drawerMask");
 const toolTitle = document.getElementById("drawerTitle");
 const toolPanes = [...document.querySelectorAll(".pane")];
-const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历", ledger: "📒 记账", checkin: "🎁 签到", games: "🎮 玩游戏" };
+const TOOL_NAMES = { timer: "🍅 番茄钟", memo: "📝 备忘录", calendar: "📅 日历", ledger: "📒 记账", games: "🎮 玩游戏" };
 let activeTool = "";
 
 function closeTool() {
@@ -2170,7 +2084,6 @@ function openTool(name) {
   toolMask.classList.add("open");
   if (name === "calendar") { renderCalendar(); loadReminders(); }
   if (name === "ledger") loadLedger();
-  if (name === "checkin") loadCheckin();
   if (name === "memo") memoInput.focus();
   if (name === "timer") tmInput.focus();
   if (name !== "games" && !ttView.hidden && ttRunning && !ttPaused) ttTogglePause();
@@ -2705,87 +2618,6 @@ ledList.onclick = async e => {
     );
     renderLedger();
   } catch (err) {}
-};
-
-// ── 每日签到与扭蛋 ─────────────────────────────────────────
-let ciData = null;
-const ciPop = document.getElementById("ciPop");
-
-async function loadCheckin() {
-  try {
-    ciData = await toolApi("/api/checkin");
-  } catch (err) {
-    ciData = null;
-  }
-  renderCheckin();
-}
-
-function ciPopup(emoji, name, sub) {
-  document.getElementById("ciPopEmoji").textContent = emoji;
-  document.getElementById("ciPopName").textContent = name;
-  document.getElementById("ciPopSub").textContent = sub || "";
-  ciPop.hidden = false;
-}
-document.getElementById("ciPopClose").onclick = () => { ciPop.hidden = true; };
-ciPop.onclick = e => { if (e.target === ciPop) ciPop.hidden = true; };
-
-function renderCheckin() {
-  const d = ciData || {};
-  const stickers = d.stickers || [];
-  const collection = d.collection || [];
-  const owned = new Set(collection);
-  document.getElementById("ciStreak").textContent = (d.streak || 0) + " 天";
-  document.getElementById("ciTickets").textContent = (d.tickets || 0) + " 张";
-  document.getElementById("ciOwned").textContent = collection.length + "/" + stickers.length;
-  document.getElementById("ciEmoji").textContent = d.signed ? "🎉" : "🎁";
-  document.getElementById("ciTitle").textContent = d.signed ? "今天已经签到啦喵~" : "今天还没签到喵~";
-  document.getElementById("ciSub").textContent = d.signed
-    ? "明天记得再来，连续签到奖励更丰厚喵~"
-    : "签到攒扭蛋券，抽猫猫贴纸";
-  document.getElementById("ciSign").disabled = !!d.signed;
-  document.getElementById("ciGacha").disabled = !(Number(d.tickets) > 0);
-  document.getElementById("ciGrid").innerHTML = stickers.map(s => {
-    const has = owned.has(s.emoji);
-    return `<div class="ci-item${has ? "" : " locked"}">
-      <div class="e">${has ? esc(s.emoji) : "❓"}</div>
-      <span>${has ? esc(s.name) : "未收集"}</span>
-    </div>`;
-  }).join("");
-}
-
-document.getElementById("ciSign").onclick = async () => {
-  try {
-    const res = await toolApi("/api/checkin", { method: "POST" });
-    ciData = res;
-    renderCheckin();
-    if (res.already) {
-      toolNotify("📅 每日签到", "今天已经签过啦，明天再来喵~", "tomato-checkin");
-      return;
-    }
-    const got = Number(res.reward) || 1;
-    const bonus = got > 1 ? `，含连续签到奖励 +${got - 1}` : "";
-    ciPopup("📅", `签到成功 · 连续 ${res.streak || 0} 天`, `获得 ${got} 张扭蛋券${bonus}`);
-    toolNotify("📅 签到成功", `连续签到 ${res.streak || 0} 天，扭蛋券 +${got} 喵~`, "tomato-checkin");
-  } catch (err) {
-    alert("签到失败：" + err.message);
-  }
-};
-
-document.getElementById("ciGacha").onclick = async () => {
-  try {
-    const res = await toolApi("/api/checkin/gacha", { method: "POST" });
-    const sticker = res.sticker;
-    ciData = res;
-    renderCheckin();
-    if (!sticker) return;
-    ciPopup(
-      sticker.emoji,
-      res.repeated ? `重复的「${sticker.name}」` : `抽到「${sticker.name}」！`,
-      res.repeated ? "这只已经有啦，下次换个新的喵~" : "贴纸收集册 +1 喵~",
-    );
-  } catch (err) {
-    alert("扭蛋失败：" + err.message);
-  }
 };
 
 // ── 白噪音专注电台 ─────────────────────────────────────────

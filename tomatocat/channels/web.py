@@ -13,10 +13,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import random
 import time
 import uuid
-from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, AsyncIterator
 
@@ -741,90 +739,6 @@ class WebChannel(Channel):
                 return JSONResponse({"error": str(exc)}, status_code=400)
             return JSONResponse(_accounting_payload(body.get("year"), body.get("month")))
 
-        # ── 每日签到与扭蛋 ─────────────────────────────────────
-        checkin_file = ws_root / "checkin.json"
-        stickers = [
-            ("🐟", "摸鱼猫"), ("🐠", "热带鱼"), ("🐚", "贝壳"), ("🦐", "小虾"),
-            ("🍅", "番茄"), ("🧶", "毛线球"), ("🐾", "小脚印"), ("🌙", "月亮猫"),
-            ("☂️", "雨天猫"), ("🍩", "甜甜圈"), ("🎣", "钓鱼猫"), ("🧋", "奶茶"),
-            ("🪴", "小盆栽"), ("🛏️", "赖床猫"), ("🧀", "奶酪"), ("🏆", "金猫奖杯"),
-        ]
-
-        def _checkin_state() -> dict[str, Any]:
-            raw = _read_json(checkin_file, {})
-            raw = raw if isinstance(raw, dict) else {}
-            days = sorted({d for d in (raw.get("days") or []) if isinstance(d, str)})
-            collection = [c for c in (raw.get("collection") or []) if isinstance(c, str)]
-            return {
-                "days": days,
-                "tickets": max(0, int(raw.get("tickets") or 0)),
-                "collection": collection,
-            }
-
-        def _streak(days: set[str]) -> int:
-            cursor = date.today()
-            if cursor.isoformat() not in days:
-                cursor = cursor - timedelta(days=1)
-            count = 0
-            while cursor.isoformat() in days:
-                count += 1
-                cursor = cursor - timedelta(days=1)
-            return count
-
-        def _checkin_payload(state: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "signed": date.today().isoformat() in set(state["days"]),
-                "streak": _streak(set(state["days"])),
-                "tickets": state["tickets"],
-                "collection": state["collection"],
-                "stickers": [{"emoji": emoji, "name": name} for emoji, name in stickers],
-            }
-
-        @app.get("/api/checkin")
-        async def get_checkin() -> JSONResponse:
-            return JSONResponse(_checkin_payload(_checkin_state()))
-
-        @app.post("/api/checkin")
-        async def do_checkin() -> JSONResponse:
-            state = _checkin_state()
-            today = date.today().isoformat()
-            if today in state["days"]:
-                return JSONResponse({**_checkin_payload(state), "already": True})
-            state["days"].append(today)
-            # 连续第 7/14/21… 天额外再送一张扭蛋券
-            bonus = 1 if _streak(set(state["days"])) % 7 == 0 else 0
-            state["tickets"] += 1 + bonus
-            _write_json(checkin_file, state)
-            return JSONResponse(
-                {**_checkin_payload(state), "already": False, "reward": 1 + bonus}
-            )
-
-        @app.post("/api/checkin/gacha")
-        async def do_gacha() -> JSONResponse:
-            state = _checkin_state()
-            if state["tickets"] <= 0:
-                return JSONResponse(
-                    {"error": "还没有扭蛋券，先签到喵~", **_checkin_payload(state)},
-                    status_code=400,
-                )
-            owned = set(state["collection"])
-            pool = [emoji for emoji, _ in stickers if emoji not in owned]
-            # 没抽过的优先；全集齐了就随机重复一只当纪念
-            picked = random.choice(pool or [emoji for emoji, _ in stickers])
-            repeated = picked in owned
-            if not repeated:
-                state["collection"].append(picked)
-            state["tickets"] -= 1
-            _write_json(checkin_file, state)
-            name = next((n for emoji, n in stickers if emoji == picked), "")
-            return JSONResponse(
-                {
-                    **_checkin_payload(state),
-                    "sticker": {"emoji": picked, "name": name},
-                    "repeated": repeated,
-                }
-            )
-
         # ── 小游戏：和猫猫下五子棋 ─────────────────────────────
         # 无状态接口：前端把整盘棋传上来，AI 想一步再返回
         @app.post("/api/games/gomoku/move")
@@ -1032,7 +946,7 @@ _ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
 </svg>"""
 
 _SW_JS = """
-const CACHE = "tomato-shell-v14";
+const CACHE = "tomato-shell-v15";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/icon.svg", "/favicon.ico"])));
   self.skipWaiting();

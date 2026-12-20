@@ -79,7 +79,6 @@ from cute_doodles import (
     stamp_pixmap,
     star_path,
 )
-from cute_gacha import PAPER_LABELS as GACHA_PAPER_LABELS, GachaDialog, GachaState
 from cute_ui import (
     BORDER,
     CuteCard,
@@ -143,6 +142,8 @@ _PAPER_STYLES = (
     ("kraft", "牛皮纸"),
     ("cornell", "康奈尔"),
     ("hex", "六边形"),
+    ("gingham", "格纹纸"),
+    ("starry", "星空纸"),
 )
 _PAPER_KEYS = {key for key, _label in _PAPER_STYLES}
 # 字体候选：label 显示在工具栏，candidates 同时兼容中英文家族名与回退链
@@ -677,10 +678,9 @@ class JournalWindow(QWidget):
         super().__init__(parent)
         base = Path(workspace) if workspace else Path.cwd()
         self._store = JournalStore(base / "journal")
-        self._gacha = GachaState(base / "journal_gacha.json")
         self._cfg = load_config()
         paper = str(self._cfg.get("journal_paper", "ruled"))
-        if paper not in _PAPER_KEYS and paper not in GACHA_PAPER_LABELS:
+        if paper not in _PAPER_KEYS:
             paper = "ruled"
         self._paper_style = paper
         self._font_family = str(self._cfg.get("journal_font", "KaiTi"))
@@ -1124,13 +1124,6 @@ class JournalWindow(QWidget):
         sticker_row.setSpacing(4)
         sticker_row.addStretch(1)
 
-        self._gacha_btn = QPushButton("🎰 扭蛋")
-        self._gacha_btn.setObjectName("ghostBtn")
-        self._gacha_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._gacha_btn.setToolTip("每天免费抽一次，解锁贴纸 / 印章 / 纸张")
-        self._gacha_btn.clicked.connect(self._open_gacha)
-        sticker_row.addWidget(self._gacha_btn)
-
         book = QFrame()
         book.setObjectName("stickerBook")
         shadow = QGraphicsDropShadowEffect(book)
@@ -1174,19 +1167,7 @@ class JournalWindow(QWidget):
         return button
 
     def _paper_options(self) -> list[tuple[str, str]]:
-        return list(_PAPER_STYLES) + self._gacha.paper_styles()
-
-    def _refresh_paper_options(self) -> None:
-        box = getattr(self, "_paper_box", None)
-        if box is None:
-            return
-        current = self._paper_style
-        box.blockSignals(True)
-        box.clear()
-        for key, label in self._paper_options():
-            box.addItem(f"📄 {label}", key)
-        box.setCurrentIndex(max(0, box.findData(current)))
-        box.blockSignals(False)
+        return list(_PAPER_STYLES)
 
     def _fill_sticker_kinds(self) -> None:
         row = getattr(self, "_sticker_kinds_row", None)
@@ -1197,7 +1178,7 @@ class JournalWindow(QWidget):
             widget = entry.widget()
             if widget is not None:
                 widget.deleteLater()
-        for kind in self._gacha.unlocked_keys("sticker"):
+        for kind in DOODLE_KINDS:
             button = QPushButton()
             button.setToolTip(f"贴一张 {kind}")
             button.setFixedSize(28, 26)
@@ -1208,16 +1189,6 @@ class JournalWindow(QWidget):
                 lambda _checked=False, k=kind: self._add_builtin_sticker(k)
             )
             row.addWidget(button)
-
-    def _open_gacha(self) -> None:
-        dialog = GachaDialog(self._gacha, self)
-        dialog.unlocked_changed.connect(self._on_gacha_unlocked)
-        dialog.exec()
-
-    def _on_gacha_unlocked(self) -> None:
-        self._fill_sticker_kinds()
-        self._refresh_paper_options()
-        self._status.setText("抽到新素材啦，已经放进贴纸 / 印章 / 纸张里喵~")
 
     def _build_canvas(self) -> QGraphicsView:
         self._scene = QGraphicsScene(self)
@@ -1514,10 +1485,7 @@ class JournalWindow(QWidget):
     def _on_paper_changed(self, _index: int) -> None:
         """切换纸张：重建纸面 pixmap 并记住选择。"""
         key = str(self._paper_box.currentData() or "ruled")
-        if (
-            key not in _PAPER_KEYS
-            and key not in GACHA_PAPER_LABELS
-        ) or key == self._paper_style:
+        if key not in _PAPER_KEYS or key == self._paper_style:
             return
         self._paper_style = key
         if self._paper_item is not None:
@@ -2483,8 +2451,6 @@ class JournalWindow(QWidget):
         )
         actions = []
         for kind, label in STAMP_LABELS.items():
-            if not self._gacha.is_unlocked(f"stamp:{kind}"):
-                continue
             action = menu.addAction(f"🔖 {label}")
             action.setIcon(QIcon(stamp_pixmap(kind, 22, 1)))
             actions.append((action, kind))
